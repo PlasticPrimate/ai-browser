@@ -14,7 +14,7 @@ enum Theme {
     // Geometry — traffic lights are centered in the 84pt rail (centerX = 42) and aligned
     // vertically at y = 31pt from top (inline with header text).
     static let railWidth: CGFloat = 84
-    static let trafficLightMidY: CGFloat = 31
+    static let trafficLightMidY: CGFloat = 26
     static let cardRadius: CGFloat = 12
     static let cardInset: CGFloat = 8
     static let tileWidth: CGFloat = 60

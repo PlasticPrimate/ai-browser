@@ -70,7 +70,7 @@ struct RootView: View {
             .onHover { h in if h { withAnimation(Theme.spring) { peeking = true } } }
 
         if peeking {
-            Sidebar(topInset: 46)
+            Sidebar(topInset: 41)
                 .background(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(.ultraThinMaterial)
