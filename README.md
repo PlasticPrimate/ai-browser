@@ -55,6 +55,7 @@ Right-click a rail icon to edit its color, reload it, or remove it.
 ## Notes
 
 - The Command Line Tools ship without SwiftUI's macro plugin, so the code uses `@ViewState` (an alias for `SwiftUI.State`) instead of `@State`.
+- Sparkle 2.10.1 is downloaded into `Vendor/` by `scripts/fetch_sparkle.sh` and linked directly, without SwiftPM.
 - The build uses an ad-hoc signature, so macOS may ask for microphone permission again after each rebuild.
 - Links to other sites open in your default browser, and ⌘-click always does.
 - Sign-in popups (Google, Apple, Microsoft, X) open in a small child window.

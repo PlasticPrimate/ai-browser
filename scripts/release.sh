@@ -52,7 +52,9 @@ cat > dist/appcast.xml <<XML
 XML
 
 git add -A
-git commit -qm "Release $NEW" || true
+git commit -qm "Release $NEW
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" || true
 git tag -f "v$NEW"
 git push -q origin HEAD
 git push -qf origin "v$NEW"
