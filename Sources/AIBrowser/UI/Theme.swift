@@ -11,13 +11,14 @@ enum Theme {
     static let textPrimary = Color.white.opacity(0.92)
     static let textDim = Color.white.opacity(0.45)
 
-    // Geometry
-    static let railWidth: CGFloat = 98
+    // Geometry — .unifiedCompact traffic lights span x=12..72 (center 42), y=13..27.
+    // An 84pt rail gives symmetric 12pt margins on both sides and dead-centers tiles at x=42.
+    static let railWidth: CGFloat = 84
     static let cardRadius: CGFloat = 12
     static let cardInset: CGFloat = 8
-    static let tile: CGFloat = 38
-    static let tileRadius: CGFloat = 11
-    static let favicon: CGFloat = 20
+    static let tile: CGFloat = 44
+    static let tileRadius: CGFloat = 12
+    static let favicon: CGFloat = 22
 
     // Motion
     static let spring = Animation.spring(response: 0.34, dampingFraction: 0.72)

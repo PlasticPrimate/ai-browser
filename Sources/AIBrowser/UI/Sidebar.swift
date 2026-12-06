@@ -3,10 +3,10 @@ import SwiftUI
 struct Sidebar: View {
     @EnvironmentObject private var model: BrowserModel
     @Namespace private var ns
-    var topInset: CGFloat = 56   // clears Safari-aligned unified traffic lights (y=19..33)
+    var topInset: CGFloat = 44   // clears .unifiedCompact traffic lights (y=13..27)
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             Color.clear.frame(height: topInset)
 
             ForEach(Array(model.sites.enumerated()), id: \.element.id) { index, site in
@@ -17,8 +17,12 @@ struct Sidebar: View {
                          namespace: ns)
             }
 
+            Capsule()
+                .fill(Theme.hairline)
+                .frame(width: 24, height: 1)
+                .padding(.vertical, 2)
+
             AddButton()
-                .padding(.top, 4)
 
             Spacer(minLength: 0)
 
@@ -56,10 +60,10 @@ struct RailIcon: View {
                     if isActive {
                         Capsule(style: .continuous)
                             .fill(site.accent.fill(phase: phase))
-                            .frame(width: 3, height: 18)
-                            .shadow(color: site.accent.primary.opacity(0.6), radius: 4)
+                            .frame(width: 3, height: 20)
+                            .shadow(color: site.accent.primary.opacity(0.65), radius: 5)
                             .matchedGeometryEffect(id: "indicator", in: namespace)
-                            .offset(x: 1)
+                            .offset(x: 4)
                     }
                     tile(phase: phase)
                         .frame(maxWidth: .infinity)
@@ -90,36 +94,47 @@ struct RailIcon: View {
         ZStack {
             switch treatment {
             case .rim:
-                shape.fill(isActive ? accent.primary.opacity(0.12) : (hovering ? Theme.hover : .clear))
                 if isActive {
+                    shape.fill(Theme.card.opacity(0.92))
+                        .overlay(shape.fill(accent.primary.opacity(0.14)))
+                        .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.09), .clear],
+                                                           startPoint: .top, endPoint: .center)))
                     shape.strokeBorder(accent.rim(phase: phase), lineWidth: 1.5)
-                        .shadow(color: accent.primary.opacity(0.45), radius: 7)
+                        .shadow(color: accent.primary.opacity(0.48), radius: 8)
+                } else {
+                    shape.fill(hovering ? Theme.hover : .clear)
+                        .overlay(shape.strokeBorder(hovering ? Theme.hairline : .clear, lineWidth: 1))
                 }
 
             case .glow:
                 if isActive {
                     Circle()
                         .fill(accent.fill(phase: phase))
-                        .frame(width: 30, height: 30)
-                        .blur(radius: 13)
-                        .opacity(0.75)
+                        .frame(width: 34, height: 34)
+                        .blur(radius: 14)
+                        .opacity(0.72)
+                    shape.fill(Color.white.opacity(0.06))
+                        .overlay(shape.strokeBorder(accent.rim(phase: phase), lineWidth: 0.9).opacity(0.55))
+                } else {
+                    shape.fill(hovering ? Theme.hover : .clear)
                 }
-                shape.fill(isActive ? Color.white.opacity(0.05) : (hovering ? Theme.hover : .clear))
 
             case .tile:
                 if isActive {
                     shape.fill(accent.fill(phase: phase))
-                        .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.22), .clear],
+                        .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.24), .clear],
                                                            startPoint: .top, endPoint: .center)))
-                        .shadow(color: accent.primary.opacity(0.35), radius: 8, y: 2)
+                        .overlay(shape.strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75))
+                        .shadow(color: accent.primary.opacity(0.38), radius: 9, y: 2)
                 } else {
                     shape.fill(hovering ? Theme.hover : .clear)
                 }
             }
 
             FaviconView(site: site)
-                .opacity(isActive ? 1 : (hovering ? 0.9 : 0.55))
-                .saturation(isActive || hovering ? 1 : 0.15)
+                .opacity(isActive ? 1 : (hovering ? 0.92 : 0.62))
+                .saturation(isActive || hovering ? 1 : 0.25)
+                .shadow(color: .black.opacity(isActive ? 0.32 : 0), radius: 2, y: 1)
         }
         .frame(width: Theme.tile, height: Theme.tile)
         .scaleEffect(hovering && !isActive ? 1.05 : 1)
@@ -145,16 +160,18 @@ struct AddButton: View {
     var body: some View {
         Button { model.sheet = .add } label: {
             ZStack {
-                RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
-                    .strokeBorder(Color.white.opacity(hovering ? 0.16 : 0.08),
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(hovering ? Theme.hover : .clear)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.white.opacity(hovering ? 0.18 : 0.09),
                                   style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
                 Image(systemName: "plus")
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(hovering ? 0.8 : 0.4))
+                    .foregroundStyle(Color.white.opacity(hovering ? 0.85 : 0.42))
                     .rotationEffect(.degrees(hovering ? 90 : 0))
             }
-            .frame(width: Theme.tile - 6, height: Theme.tile - 6)
-            .frame(width: Theme.railWidth, height: Theme.tile)
+            .frame(width: 34, height: 34)
+            .frame(width: Theme.railWidth, height: 38)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())

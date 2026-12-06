@@ -81,6 +81,8 @@ struct SiteEditor: View {
         .textFieldStyle(.roundedBorder)
         .padding(22)
         .frame(width: 400)
+        .background(Theme.frame)
+        .preferredColorScheme(.dark)
         .onAppear {
             if let s = editing {
                 name = s.name
@@ -92,17 +94,39 @@ struct SiteEditor: View {
     }
 
     private var previewTile: some View {
-        AccentTimeline(animated: accent.isAnimated) { phase in
+        let shape = RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
+        return AccentTimeline(animated: accent.isAnimated) { phase in
             ZStack {
-                RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
-                    .fill(accent.primary.opacity(0.12))
-                RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
-                    .strokeBorder(accent.rim(phase: phase), lineWidth: 1.5)
-                Text(name.isEmpty ? "+" : String(name.prefix(1)).uppercased())
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                switch model.treatment {
+                case .rim:
+                    shape.fill(Theme.card.opacity(0.92))
+                        .overlay(shape.fill(accent.primary.opacity(0.14)))
+                    shape.strokeBorder(accent.rim(phase: phase), lineWidth: 1.5)
+                        .shadow(color: accent.primary.opacity(0.45), radius: 7)
+                case .glow:
+                    Circle()
+                        .fill(accent.fill(phase: phase))
+                        .frame(width: 34, height: 34)
+                        .blur(radius: 14)
+                        .opacity(0.72)
+                    shape.fill(Color.white.opacity(0.06))
+                        .overlay(shape.strokeBorder(accent.rim(phase: phase), lineWidth: 0.9).opacity(0.55))
+                case .tile:
+                    shape.fill(accent.fill(phase: phase))
+                        .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.24), .clear],
+                                                           startPoint: .top, endPoint: .center)))
+                        .overlay(shape.strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75))
+                        .shadow(color: accent.primary.opacity(0.38), radius: 8, y: 2)
+                }
+                if let site = editing {
+                    FaviconView(site: site)
+                } else {
+                    Text(name.isEmpty ? "+" : String(name.prefix(1)).uppercased())
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.textPrimary)
+                }
             }
             .frame(width: Theme.tile, height: Theme.tile)
-            .shadow(color: accent.primary.opacity(0.4), radius: 7)
         }
     }
 

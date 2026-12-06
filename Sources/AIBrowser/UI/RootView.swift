@@ -64,18 +64,22 @@ struct RootView: View {
             .onHover { h in if h { withAnimation(Theme.spring) { peeking = true } } }
 
         if peeking {
-            Sidebar(topInset: 50)
+            Sidebar(topInset: 38)
                 .background(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(.ultraThinMaterial)
                         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Theme.frame.opacity(0.7)))
+                            .fill(Theme.frame.opacity(0.76)))
                         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .strokeBorder(Theme.hairline))
-                        .shadow(color: .black.opacity(0.5), radius: 24, x: 6)
+                        .shadow(color: .black.opacity(0.55), radius: 24, x: 6)
                 )
                 .padding(6)
-                .onHover { h in if !h { withAnimation(Theme.spring) { peeking = false } } }
+                .onHover { h in
+                    if !h && model.sheet == nil {
+                        withAnimation(Theme.spring) { peeking = false }
+                    }
+                }
                 .transition(.move(edge: .leading).combined(with: .opacity))
         }
     }
@@ -87,7 +91,7 @@ struct RootView: View {
         if window.toolbar == nil {
             window.toolbar = NSToolbar(identifier: "main")
         }
-        window.toolbarStyle = .unified
+        window.toolbarStyle = .unifiedCompact
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.appearance = NSAppearance(named: .darkAqua)
