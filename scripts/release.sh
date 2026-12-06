@@ -15,6 +15,12 @@ SIGN_UPDATE="Vendor/Sparkle/bin/sign_update"; ./scripts/fetch_sparkle.sh
 [ -f "$KEY_FILE" ] || { echo "Missing Sparkle private key at $KEY_FILE"; exit 1; }
 [ -x "$SIGN_UPDATE" ] || { echo "sign_update not found"; exit 1; }
 
+if [ -n "$(git status --porcelain)" ]; then
+  echo "Working tree has uncommitted changes. Commit or stash them before releasing." >&2
+  git status --short >&2
+  exit 1
+fi
+
 CUR="$(tr -d '[:space:]' < VERSION)"
 case "${1:-}" in
   --current) NEW="$CUR" ;;
@@ -51,10 +57,10 @@ cat > dist/appcast.xml <<XML
 </rss>
 XML
 
-git add -A
-git commit -qm "Release $NEW
-
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" || true
+git add VERSION
+if ! git diff --cached --quiet; then
+  git commit -qm "Release $NEW"
+fi
 git tag -f "v$NEW"
 git push -q origin HEAD
 git push -qf origin "v$NEW"

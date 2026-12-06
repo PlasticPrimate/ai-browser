@@ -192,12 +192,18 @@ extension WebTab: WKUIDelegate {
         }
     }
 
-    // Microphone / camera for voice modes. macOS still shows its own one-time TCC prompt.
+    // Microphone / camera for voice modes: auto-grant only for this tab's own site
+    // (macOS still shows its own one-time TCC prompt); prompt for any other origin.
     func webView(_ webView: WKWebView,
                  decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
                  initiatedBy frame: WKFrameInfo,
                  type: WKMediaCaptureType) async -> WKPermissionDecision {
-        .grant
+        let siteURL = model?.sites.first { $0.id == siteID }?.url
+        if let originDomain = Self.registrableDomain(origin.host),
+           originDomain == Self.registrableDomain(siteURL?.host) {
+            return .grant
+        }
+        return .prompt
     }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,

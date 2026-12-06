@@ -96,7 +96,7 @@ final class BrowserModel: ObservableObject {
 
     func zoom(by delta: CGFloat) {
         guard let wv = activeTab?.webView else { return }
-        wv.pageZoom = min(3, max(0.5, (wv.pageZoom + delta) * 100).rounded() / 100)
+        wv.pageZoom = min(3, max(0.5, ((wv.pageZoom + delta) * 100).rounded() / 100))
     }
     func resetZoom() { activeTab?.webView.pageZoom = 1 }
 

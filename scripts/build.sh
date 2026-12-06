@@ -36,8 +36,16 @@ PUBKEY="$(cat Resources/sparkle_public_key.txt 2>/dev/null || true)"
 sed -e "s|__SPARKLE_PUBLIC_KEY__|${PUBKEY}|" Resources/Info.plist > "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $VERSION" "$APP/Contents/Info.plist"
 
-# Ad-hoc sign, inside-out
-codesign --force --deep --sign - "$APP/Contents/Frameworks/Sparkle.framework" >/dev/null
-codesign --force --sign - "$APP" >/dev/null
+# Ad-hoc sign, inside-out (avoiding deprecated --deep; preserving Sparkle XPC entitlements)
+SP="$APP/Contents/Frameworks/Sparkle.framework/Versions/Current"
+for item in \
+  "$SP/XPCServices/Installer.xpc" \
+  "$SP/XPCServices/Downloader.xpc" \
+  "$SP/Autoupdate" \
+  "$SP/Updater.app" \
+  "$APP/Contents/Frameworks/Sparkle.framework" \
+  "$APP"; do
+  [ -e "$item" ] && codesign --force --preserve-metadata=entitlements --sign - "$item" >/dev/null
+done
 
 echo "Built $VERSION: $(pwd)/$APP"
