@@ -30,7 +30,9 @@ final class WebTab: NSObject, ObservableObject {
         c.websiteDataStore = .default()                      // persistent cookies / logins
         c.preferences.javaScriptCanOpenWindowsAutomatically = true
         c.preferences.isElementFullscreenEnabled = true
+        c.preferences.isFraudulentWebsiteWarningEnabled = true
         c.preferences.inactiveSchedulingPolicy = .none       // don't throttle background tabs (streaming)
+        c.upgradeKnownHostsToHTTPS = true
         c.mediaTypesRequiringUserActionForPlayback = []
         c.allowsAirPlayForMediaPlayback = true
         c.applicationNameForUserAgent = "Version/26.1 Safari/605.1.15"
@@ -40,17 +42,13 @@ final class WebTab: NSObject, ObservableObject {
     init(site: AISite, model: BrowserModel) {
         siteID = site.id
         self.model = model
+        // ActivityMonitor injection is disabled until each site's working/typing/done signals
+        // are verified live against authenticated sessions (no guesswork heuristics).
         let config = Self.makeConfiguration()
-        let script = WKUserScript(source: ActivityMonitor.userScriptSource,
-                                  injectionTime: .atDocumentStart,
-                                  forMainFrameOnly: true)
-        config.userContentController.addUserScript(script)
         let dropWV = DropFriendlyWebView(frame: .zero, configuration: config)
         dropWV.onToast = { [weak model] msg in model?.showToast(msg) }
         webView = dropWV
         super.init()
-
-        config.userContentController.add(WeakScriptMessageHandler(self), name: ActivityMonitor.handlerName)
 
         webView.customUserAgent = Self.safariUserAgent
         webView.allowsBackForwardNavigationGestures = true
@@ -116,7 +114,6 @@ final class WebTab: NSObject, ObservableObject {
 
     func teardown() {
         settleTask?.cancel()
-        webView.configuration.userContentController.removeScriptMessageHandler(forName: ActivityMonitor.handlerName)
         observations.removeAll()
         webView.stopLoading()
         webView.navigationDelegate = nil
@@ -191,10 +188,23 @@ extension WebTab: WKNavigationDelegate {
             }
             return .cancel
         }
-        // ⌘-click a link → open in the default browser.
-        if action.navigationType == .linkActivated, action.modifierFlags.contains(.command) {
-            NSWorkspace.shared.open(url)
-            return .cancel
+        // External links: ⌘-click always opens in the default browser, and normal main-frame
+        // clicks to off-site (non-auth) domains also open in the default browser so you never
+        // drift onto an untrusted site inside a chromeless tab with no URL bar.
+        if action.navigationType == .linkActivated {
+            if action.modifierFlags.contains(.command) {
+                NSWorkspace.shared.open(url)
+                return .cancel
+            }
+            if action.targetFrame?.isMainFrame == true,
+               scheme == "http" || scheme == "https",
+               !AuthHosts.matches(url) {
+                let siteURL = model?.sites.first { $0.id == siteID }?.url
+                if !isSameSite(url, siteURL) && !isSameSite(url, webView.url) {
+                    NSWorkspace.shared.open(url)
+                    return .cancel
+                }
+            }
         }
         return .allow
     }
@@ -230,9 +240,15 @@ extension WebTab: WKNavigationDelegate {
     }
 }
 
+// Kept ready (with strict main-frame + site-host origin guard) for future verified per-site detectors.
 extension WebTab: WKScriptMessageHandler {
+    static let activityHandlerName = "aiActivity"
+
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.name == ActivityMonitor.handlerName,
+        guard message.name == Self.activityHandlerName,
+              message.frameInfo.isMainFrame,
+              Self.matchesSiteHost(message.frameInfo.securityOrigin.host,
+                                   siteHost: model?.sites.first { $0.id == siteID }?.url.host),
               let body = message.body as? [String: Any],
               let working = body["working"] as? Bool else { return }
         handleActivitySignal(working: working)
@@ -362,7 +378,8 @@ enum AuthHosts {
     private static let suffixes = [
         "accounts.google.com", "appleid.apple.com", "idmsa.apple.com",
         "login.microsoftonline.com", "login.live.com", "auth.openai.com",
-        "auth0.openai.com", "github.com", "x.com", "twitter.com", "accounts.x.ai",
+        "auth0.openai.com", "accounts.anthropic.com", "auth.anthropic.com",
+        "github.com", "x.com", "twitter.com", "accounts.x.ai", "login.x.ai",
         "discord.com", "auth.grok.com",
     ]
 
