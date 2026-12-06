@@ -71,6 +71,7 @@ final class BrowserModel: ObservableObject {
     /// Live web views, created lazily on first visit and kept alive while active/working,
     /// then automatically unloaded after `sleepInterval` of inactivity to save RAM.
     private var tabs: [UUID: WebTab] = [:]
+    private var draftSiteIDs: Set<UUID> = []
     private var lastActiveAt: [UUID: Date] = [:]
     private var lastURLs: [UUID: URL] = [:]
     private var doneClearTasks: [UUID: Task<Void, Never>] = [:]
@@ -165,11 +166,24 @@ final class BrowserModel: ObservableObject {
 
     /// Unloads a tab's WKWebView to release its WebContent process RAM,
     /// preserving its current URL so waking it restores the same conversation.
+    func setHasDraft(_ hasDraft: Bool, for siteID: UUID) {
+        if hasDraft {
+            draftSiteIDs.insert(siteID)
+        } else {
+            draftSiteIDs.remove(siteID)
+        }
+        // Reset idle timer whenever typing starts or finishes, so countdown begins only after typing stops.
+        lastActiveAt[siteID] = Date()
+    }
+
+    /// Unloads a tab's WKWebView to release its WebContent process RAM,
+    /// preserving its current URL so waking it restores the same conversation.
     func suspendTab(for siteID: UUID, manual: Bool = false) {
         guard let tab = tabs[siteID] else { return }
         if !manual {
             guard siteID != selectedID,
-                  (tabActivity[siteID] ?? .idle) == .idle,
+                  tabActivity[siteID] != .working,
+                  !draftSiteIDs.contains(siteID),
                   !tab.hasOpenPopups else { return }
         }
         if let current = tab.currentHTTPURL {
@@ -181,8 +195,9 @@ final class BrowserModel: ObservableObject {
         tab.teardown()
         tabs.removeValue(forKey: siteID)
         loadedSiteIDs.remove(siteID)
+        draftSiteIDs.remove(siteID)
         doneClearTasks.removeValue(forKey: siteID)?.cancel()
-        if tabActivity[siteID] != .idle {
+        if manual, tabActivity[siteID] != .idle {
             tabActivity[siteID] = .idle
         }
         if manual, let name = sites.first(where: { $0.id == siteID })?.name {
@@ -201,9 +216,10 @@ final class BrowserModel: ObservableObject {
         let now = Date()
         for (id, tab) in Array(tabs) {
             guard id != selectedID else { continue }
-            let state = tabActivity[id] ?? .idle
-            // Never auto-suspend a tab that is actively generating or has an unseen completed result.
-            guard state == .idle, !tab.hasOpenPopups else { continue }
+            // Never auto-suspend while working or while unsent text is in the composer.
+            guard tabActivity[id] != .working,
+                  !draftSiteIDs.contains(id),
+                  !tab.hasOpenPopups else { continue }
             let last = lastActiveAt[id] ?? .distantPast
             if now.timeIntervalSince(last) >= maxIdle {
                 suspendTab(for: id, manual: false)
@@ -228,9 +244,8 @@ final class BrowserModel: ObservableObject {
             tabActivity[siteID] = state
         }
 
-        if state == .working || state == .idle {
-            lastActiveAt[siteID] = Date()
-        }
+        // Start the idle countdown from the moment work stops (working -> done/idle).
+        lastActiveAt[siteID] = Date()
 
         // If a result finished while the user is already viewing this tab, show the checkmark
         // briefly then clear cleanly. Background tabs keep their checkmark until clicked.
@@ -255,7 +270,7 @@ final class BrowserModel: ObservableObject {
         let now = Date()
         if site.id == selectedID {
             if suspendedSelectedIDs.contains(site.id) {
-                withAnimation(Theme.snappy) { suspendedSelectedIDs.remove(site.id) }
+                withAnimation(Theme.snappy) { _ = suspendedSelectedIDs.remove(site.id) }
                 lastActiveAt[site.id] = now
             }
             return
@@ -328,6 +343,7 @@ final class BrowserModel: ObservableObject {
         tabs.removeValue(forKey: site.id)?.teardown()
         loadedSiteIDs.remove(site.id)
         suspendedSelectedIDs.remove(site.id)
+        draftSiteIDs.remove(site.id)
         lastActiveAt.removeValue(forKey: site.id)
         lastURLs.removeValue(forKey: site.id)
         doneClearTasks.removeValue(forKey: site.id)?.cancel()

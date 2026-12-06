@@ -43,7 +43,7 @@ struct SettingsView: View {
                         Text("Suspend Inactive Tabs")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(Theme.textDim)
-                        Text("\(model.loadedSiteIDs.count) of \(model.sites.count) loaded · never suspends working tabs")
+                        Text("\(model.loadedSiteIDs.count) of \(model.sites.count) loaded")
                             .font(.system(size: 10))
                             .foregroundStyle(Theme.textDim.opacity(0.75))
                     }
@@ -56,6 +56,10 @@ struct SettingsView: View {
                     .labelsHidden()
                     .frame(width: 96)
                 }
+                Text("Tabs are never suspended while an AI is working or while you have unsent text. The timer starts only after work and typing stop.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(Theme.textDim.opacity(0.78))
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             // Pinned AIs management (drag or arrows to reorder)

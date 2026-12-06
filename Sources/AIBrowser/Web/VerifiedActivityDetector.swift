@@ -109,13 +109,29 @@ enum VerifiedActivityDetector {
         return false;
       }
 
-      let lastSent = null;
+      function detectDraft() {
+        const els = document.querySelectorAll('textarea, [contenteditable="true"], [role="textbox"]');
+        for (let i = 0; i < els.length; i++) {
+          const el = els[i];
+          if (!isVisible(el)) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width < 120 || r.height < 18) continue;
+          const v = (el.value !== undefined ? el.value : el.textContent) || "";
+          if (v.trim().length > 0) return true;
+        }
+        return false;
+      }
+
+      let lastWorking = null;
+      let lastDraft = null;
       function check() {
         const working = detectWorking();
-        if (working === lastSent) return;
-        lastSent = working;
+        const hasDraft = detectDraft();
+        if (working === lastWorking && hasDraft === lastDraft) return;
+        lastWorking = working;
+        lastDraft = hasDraft;
         try {
-          window.webkit.messageHandlers.aiActivity.postMessage({ working });
+          window.webkit.messageHandlers.aiActivity.postMessage({ working, hasDraft });
         } catch (_) {}
       }
 
@@ -135,6 +151,7 @@ enum VerifiedActivityDetector {
           childList: true, subtree: true, characterData: true, attributes: true,
           attributeFilter: ["aria-label", "data-testid", "data-is-streaming", "disabled", "class"]
         });
+        document.addEventListener("input", scheduleCheck, true);
         setInterval(check, 800);
         check();
       };

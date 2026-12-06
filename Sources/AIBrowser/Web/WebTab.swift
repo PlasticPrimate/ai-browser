@@ -21,6 +21,7 @@ final class WebTab: NSObject, ObservableObject {
     private var downloadDestinations: [ObjectIdentifier: URL] = [:]
 
     private(set) var activity: AIActivityState = .idle
+    private(set) var hasDraft = false
     private var workStartedAt: Date?
     private var lastNavigationAt = Date.distantPast
     private var settleTask: Task<Void, Never>?
@@ -257,6 +258,8 @@ extension WebTab: WKNavigationDelegate {
         settleTask?.cancel()
         settleTask = nil
         workStartedAt = nil
+        hasDraft = false
+        model?.setHasDraft(false, for: siteID)
         transitionActivity(.idle)
     }
 
@@ -272,6 +275,10 @@ extension WebTab: WKScriptMessageHandler {
               VerifiedActivityDetector.isAuthorizedFrame(message.frameInfo, forSiteHost: siteHost),
               let body = message.body as? [String: Any],
               let working = body["working"] as? Bool else { return }
+        if let draft = body["hasDraft"] as? Bool, draft != hasDraft {
+            hasDraft = draft
+            model?.setHasDraft(draft, for: siteID)
+        }
         handleActivitySignal(working: working)
     }
 }
