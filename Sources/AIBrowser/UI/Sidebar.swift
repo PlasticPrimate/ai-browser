@@ -67,6 +67,9 @@ struct RailIcon: View {
         .contextMenu {
             Button("Reload") { model.tab(for: site).webView.reload() }
             Button("Go to Home Page") { model.tab(for: site).webView.load(URLRequest(url: site.url)) }
+            if !isActive && model.isLoaded(site) && !isWorking {
+                Button("Sleep Tab (Free RAM)") { model.sleepTab(for: site.id) }
+            }
             Divider()
             Button("Edit…") { model.sheet = .edit(site) }
             if !site.isBuiltIn {

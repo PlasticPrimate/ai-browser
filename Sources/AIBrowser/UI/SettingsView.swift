@@ -36,6 +36,28 @@ struct SettingsView: View {
                 .labelsHidden()
             }
 
+            // Memory / inactive tab unloading
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Sleep Inactive Tabs")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Theme.textDim)
+                        Text("\(model.loadedSiteIDs.count) of \(model.sites.count) loaded · never sleeps working tabs")
+                            .font(.system(size: 10))
+                            .foregroundStyle(Theme.textDim.opacity(0.75))
+                    }
+                    Spacer()
+                    Picker("", selection: $model.sleepInterval) {
+                        ForEach(TabSleepInterval.allCases) { option in
+                            Text(option.label).tag(option)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 96)
+                }
+            }
+
             // Pinned AIs management (drag or arrows to reorder)
             VStack(alignment: .leading, spacing: 8) {
                 HStack {

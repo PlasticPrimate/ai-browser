@@ -1,6 +1,26 @@
 import SwiftUI
 import AppKit
 
+enum TabSleepInterval: Int, CaseIterable, Identifiable {
+    case min5 = 5
+    case min10 = 10
+    case min20 = 20
+    case min30 = 30
+    case min45 = 45
+    case min60 = 60
+    case never = 0
+
+    var id: Int { rawValue }
+
+    var label: String {
+        self == .never ? "Never" : "\(rawValue) min"
+    }
+
+    var seconds: TimeInterval? {
+        self == .never ? nil : TimeInterval(rawValue * 60)
+    }
+}
+
 enum SheetRoute: Identifiable {
     case add
     case edit(AISite)
@@ -22,6 +42,7 @@ final class BrowserModel: ObservableObject {
         static let selected = "selectedSite"
         static let collapsed = "sidebarCollapsed"
         static let treatment = "highlightTreatment"
+        static let sleepMinutes = "tabSleepMinutes"
         static let migratedAIStudio = "migrated.aistudio.v1"
     }
 
@@ -35,14 +56,24 @@ final class BrowserModel: ObservableObject {
     @Published var treatment: HighlightTreatment {
         didSet { UserDefaults.standard.set(treatment.rawValue, forKey: Key.treatment) }
     }
+    @Published var sleepInterval: TabSleepInterval {
+        didSet {
+            UserDefaults.standard.set(sleepInterval.rawValue, forKey: Key.sleepMinutes)
+            sweepIdleTabs()
+        }
+    }
     @Published var sheet: SheetRoute?
     @Published var toast: String?
     @Published private(set) var tabActivity: [UUID: AIActivityState] = [:]
+    @Published private(set) var loadedSiteIDs: Set<UUID> = []
 
-    /// Live web views, created lazily on first visit and kept alive forever after,
-    /// so a streaming answer keeps going while you're on another tab.
+    /// Live web views, created lazily on first visit and kept alive while active/working,
+    /// then automatically unloaded after `sleepInterval` of inactivity to save RAM.
     private var tabs: [UUID: WebTab] = [:]
+    private var lastActiveAt: [UUID: Date] = [:]
+    private var lastURLs: [UUID: URL] = [:]
     private var doneClearTasks: [UUID: Task<Void, Never>] = [:]
+    private var sweepTask: Task<Void, Never>?
     weak var window: NSWindow?
     var checkForUpdates: (() -> Void)?
 
@@ -77,9 +108,28 @@ final class BrowserModel: ObservableObject {
         }
         sidebarCollapsed = d.bool(forKey: Key.collapsed)
         treatment = HighlightTreatment(rawValue: d.string(forKey: Key.treatment) ?? "") ?? .rim
+        if d.object(forKey: Key.sleepMinutes) != nil,
+           let savedSleep = TabSleepInterval(rawValue: d.integer(forKey: Key.sleepMinutes)) {
+            sleepInterval = savedSleep
+        } else {
+            sleepInterval = .min30
+        }
         let savedID = d.string(forKey: Key.selected).flatMap(UUID.init(uuidString:))
         selectedID = sites.contains { $0.id == savedID } ? savedID : sites.first?.id
+        if let id = selectedID { lastActiveAt[id] = Date() }
         if migrated { saveSites() }
+        startIdleSweeper()
+    }
+
+    private func startIdleSweeper() {
+        sweepTask?.cancel()
+        sweepTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                guard !Task.isCancelled else { break }
+                self?.sweepIdleTabs()
+            }
+        }
     }
 
     private func saveSites() {
@@ -94,11 +144,60 @@ final class BrowserModel: ObservableObject {
 
     var activeTab: WebTab? { selectedSite.map(tab(for:)) }
 
+    func isLoaded(_ site: AISite) -> Bool {
+        loadedSiteIDs.contains(site.id)
+    }
+
     func tab(for site: AISite) -> WebTab {
         if let t = tabs[site.id] { return t }
-        let t = WebTab(site: site, model: self)
+        let t = WebTab(site: site, initialURL: lastURLs[site.id], model: self)
         tabs[site.id] = t
+        lastActiveAt[site.id] = Date()
+        DispatchQueue.main.async { [weak self] in
+            self?.loadedSiteIDs.insert(site.id)
+        }
         return t
+    }
+
+    /// Unloads an inactive tab's WKWebView to release its WebContent process RAM,
+    /// preserving its current URL so clicking back restores the same conversation.
+    func sleepTab(for siteID: UUID) {
+        guard siteID != selectedID,
+              let tab = tabs[siteID],
+              tabActivity[siteID] != .working,
+              !tab.hasOpenPopups else { return }
+        if let current = tab.currentHTTPURL {
+            lastURLs[siteID] = current
+        }
+        tab.teardown()
+        tabs.removeValue(forKey: siteID)
+        loadedSiteIDs.remove(siteID)
+        doneClearTasks.removeValue(forKey: siteID)?.cancel()
+        if tabActivity[siteID] != .idle {
+            tabActivity[siteID] = .idle
+        }
+    }
+
+    func sleepInactiveTabs() {
+        let candidates = Array(tabs.keys).filter { id in
+            id != selectedID && tabActivity[id] != .working && tabActivity[id] != .done
+        }
+        for id in candidates { sleepTab(for: id) }
+    }
+
+    func sweepIdleTabs() {
+        guard let maxIdle = sleepInterval.seconds else { return }
+        let now = Date()
+        for (id, tab) in Array(tabs) {
+            guard id != selectedID else { continue }
+            let state = tabActivity[id] ?? .idle
+            // Never unload a tab that is actively generating or has an unseen completed result.
+            guard state == .idle, !tab.hasOpenPopups else { continue }
+            let last = lastActiveAt[id] ?? .distantPast
+            if now.timeIntervalSince(last) >= maxIdle {
+                sleepTab(for: id)
+            }
+        }
     }
 
     func activity(for site: AISite) -> AIActivityState {
@@ -116,6 +215,10 @@ final class BrowserModel: ObservableObject {
 
         withAnimation(Theme.snappy) {
             tabActivity[siteID] = state
+        }
+
+        if state == .working || state == .idle {
+            lastActiveAt[siteID] = Date()
         }
 
         // If a result finished while the user is already viewing this tab, show the checkmark
@@ -139,6 +242,9 @@ final class BrowserModel: ObservableObject {
 
     func select(_ site: AISite) {
         guard site.id != selectedID else { return }
+        let now = Date()
+        if let prev = selectedID { lastActiveAt[prev] = now }
+        lastActiveAt[site.id] = now
         withAnimation(Theme.spring) { selectedID = site.id }
         if tabActivity[site.id] == .done {
             scheduleClearDone(for: site.id, after: 1.8)
@@ -158,6 +264,7 @@ final class BrowserModel: ObservableObject {
     func goForward() { activeTab?.webView.goForward() }
     func goHome() {
         guard let site = selectedSite else { return }
+        lastURLs.removeValue(forKey: site.id)
         activeTab?.webView.load(URLRequest(url: site.url))
     }
 
@@ -183,12 +290,18 @@ final class BrowserModel: ObservableObject {
         guard let i = sites.firstIndex(where: { $0.id == site.id }) else { return }
         let urlChanged = sites[i].url != site.url
         sites[i] = site
-        if urlChanged, let t = tabs[site.id] { t.webView.load(URLRequest(url: site.url)) }
+        if urlChanged {
+            lastURLs.removeValue(forKey: site.id)
+            if let t = tabs[site.id] { t.webView.load(URLRequest(url: site.url)) }
+        }
     }
 
     func remove(_ site: AISite) {
         guard let i = sites.firstIndex(where: { $0.id == site.id }) else { return }
         tabs.removeValue(forKey: site.id)?.teardown()
+        loadedSiteIDs.remove(site.id)
+        lastActiveAt.removeValue(forKey: site.id)
+        lastURLs.removeValue(forKey: site.id)
         doneClearTasks.removeValue(forKey: site.id)?.cancel()
         tabActivity.removeValue(forKey: site.id)
         withAnimation(Theme.spring) {

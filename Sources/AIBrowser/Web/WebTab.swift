@@ -39,7 +39,16 @@ final class WebTab: NSObject, ObservableObject {
         return c
     }
 
-    init(site: AISite, model: BrowserModel) {
+    var hasOpenPopups: Bool { !popups.isEmpty }
+
+    var currentHTTPURL: URL? {
+        guard let url = webView.url,
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else { return nil }
+        return url
+    }
+
+    init(site: AISite, initialURL: URL? = nil, model: BrowserModel) {
         siteID = site.id
         self.model = model
         let config = Self.makeConfiguration()
@@ -87,7 +96,7 @@ final class WebTab: NSObject, ObservableObject {
             },
         ]
 
-        webView.load(URLRequest(url: site.url))
+        webView.load(URLRequest(url: initialURL ?? site.url))
     }
 
     func clearDoneIfNeeded() {
@@ -126,13 +135,16 @@ final class WebTab: NSObject, ObservableObject {
 
     func teardown() {
         settleTask?.cancel()
+        settleTask = nil
         webView.configuration.userContentController.removeScriptMessageHandler(forName: VerifiedActivityDetector.handlerName)
         observations.removeAll()
         webView.stopLoading()
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
+        (webView as? DropFriendlyWebView)?.onToast = nil
         webView.removeFromSuperview()
         popups.forEach { $0.window.close() }
+        popups.removeAll()
     }
 
     // MARK: Helpers
