@@ -173,16 +173,21 @@ final class BrowserModel: ObservableObject {
 
     func copyActivitySnapshot() {
         guard let site = selectedSite, let wv = activeTab?.webView else { return }
-        wv.evaluateJavaScript(ActivitySnapshot.captureJS) { [weak self] result, error in
+        wv.callAsyncJavaScript(ActivitySnapshot.captureAsyncJS, arguments: [:], in: nil, in: .page) { [weak self] result in
             Task { @MainActor in
                 guard let self else { return }
-                if let json = result as? String {
-                    let pb = NSPasteboard.general
-                    pb.clearContents()
-                    pb.setString(json, forType: .string)
-                    self.showToast("Copied \(site.name) snapshot to clipboard")
-                } else {
-                    self.showToast("Snapshot failed: \(error?.localizedDescription ?? "unknown")")
+                switch result {
+                case .success(let value):
+                    if let json = value as? String {
+                        let pb = NSPasteboard.general
+                        pb.clearContents()
+                        pb.setString(json, forType: .string)
+                        self.showToast("Copied \(site.name) snapshot to clipboard")
+                    } else {
+                        self.showToast("Snapshot returned empty data")
+                    }
+                case .failure(let error):
+                    self.showToast("Snapshot failed: \(error.localizedDescription)")
                 }
             }
         }

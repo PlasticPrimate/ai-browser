@@ -42,17 +42,30 @@ final class WebTab: NSObject, ObservableObject {
     init(site: AISite, model: BrowserModel) {
         siteID = site.id
         self.model = model
-        // Passive privacy-safe snapshot recorder (no JS->native bridge) for ⇧⌘D diagnostics.
         let config = Self.makeConfiguration()
+        // Passive privacy-safe snapshot recorder across all frames (captures Antigravity iframe too).
         config.userContentController.addUserScript(
             WKUserScript(source: ActivitySnapshot.passiveRecorderJS,
                          injectionTime: .atDocumentStart,
-                         forMainFrameOnly: true)
+                         forMainFrameOnly: false)
         )
+        let enableVerifiedMonitor = VerifiedActivityDetector.supportsHost(site.url.host)
+        if enableVerifiedMonitor {
+            config.userContentController.addUserScript(
+                WKUserScript(source: VerifiedActivityDetector.userScriptSource,
+                             injectionTime: .atDocumentStart,
+                             forMainFrameOnly: true)
+            )
+        }
         let dropWV = DropFriendlyWebView(frame: .zero, configuration: config)
         dropWV.onToast = { [weak model] msg in model?.showToast(msg) }
         webView = dropWV
         super.init()
+
+        if enableVerifiedMonitor {
+            config.userContentController.add(WeakScriptMessageHandler(self),
+                                             name: VerifiedActivityDetector.handlerName)
+        }
 
         webView.customUserAgent = Self.safariUserAgent
         webView.allowsBackForwardNavigationGestures = true
@@ -107,17 +120,18 @@ final class WebTab: NSObject, ObservableObject {
             settleTask?.cancel()
             settleTask = Task { @MainActor [weak self] in
                 // Brief settle window so tool-call / thinking pauses don't flicker done.
-                try? await Task.sleep(for: .seconds(0.9))
+                try? await Task.sleep(for: .seconds(0.6))
                 guard !Task.isCancelled, let self, self.activity == .working else { return }
                 let elapsed = Date().timeIntervalSince(self.workStartedAt ?? Date())
                 self.workStartedAt = nil
-                self.transitionActivity(elapsed >= 1.0 ? .done : .idle)
+                self.transitionActivity(elapsed >= 0.4 ? .done : .idle)
             }
         }
     }
 
     func teardown() {
         settleTask?.cancel()
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: VerifiedActivityDetector.handlerName)
         observations.removeAll()
         webView.stopLoading()
         webView.navigationDelegate = nil
@@ -244,12 +258,9 @@ extension WebTab: WKNavigationDelegate {
     }
 }
 
-// Kept ready (with strict main-frame + site-host origin guard) for future verified per-site detectors.
 extension WebTab: WKScriptMessageHandler {
-    static let activityHandlerName = "aiActivity"
-
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.name == Self.activityHandlerName,
+        guard message.name == VerifiedActivityDetector.handlerName,
               message.frameInfo.isMainFrame,
               Self.matchesSiteHost(message.frameInfo.securityOrigin.host,
                                    siteHost: model?.sites.first { $0.id == siteID }?.url.host),
