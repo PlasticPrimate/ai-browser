@@ -2,7 +2,7 @@ import SwiftUI
 
 struct Sidebar: View {
     @EnvironmentObject private var model: BrowserModel
-    var topInset: CGFloat = 40   // 13pt below .unifiedCompact traffic lights (y=13..27)
+    var topInset: CGFloat = 52   // clears centered traffic lights (midY=31, bottom~38)
 
     var body: some View {
         VStack(spacing: 10) {

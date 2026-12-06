@@ -11,9 +11,10 @@ enum Theme {
     static let textPrimary = Color.white.opacity(0.92)
     static let textDim = Color.white.opacity(0.45)
 
-    // Geometry — .unifiedCompact traffic lights span x=12..72 (center 42), y=13..27.
-    // An 84pt rail gives symmetric 12pt margins on both sides and dead-centers tiles at x=42.
+    // Geometry — traffic lights are centered in the 84pt rail (centerX = 42) and aligned
+    // vertically at y = 31pt from top (inline with header text).
     static let railWidth: CGFloat = 84
+    static let trafficLightMidY: CGFloat = 31
     static let cardRadius: CGFloat = 12
     static let cardInset: CGFloat = 8
     static let tileWidth: CGFloat = 60

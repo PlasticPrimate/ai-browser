@@ -70,7 +70,7 @@ struct RootView: View {
             .onHover { h in if h { withAnimation(Theme.spring) { peeking = true } } }
 
         if peeking {
-            Sidebar(topInset: 34)
+            Sidebar(topInset: 46)
                 .background(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(.ultraThinMaterial)
@@ -97,7 +97,7 @@ struct RootView: View {
         if window.toolbar == nil {
             window.toolbar = NSToolbar(identifier: "main")
         }
-        window.toolbarStyle = .unifiedCompact
+        window.toolbarStyle = .unified
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.appearance = NSAppearance(named: .darkAqua)
@@ -225,7 +225,8 @@ struct EmptyState: View {
     }
 }
 
-/// Grabs the hosting NSWindow once the view is attached.
+/// Grabs the hosting NSWindow once attached and keeps the traffic lights centered
+/// in the sidebar rail and vertically aligned with the top header text.
 struct WindowAccessor: NSViewRepresentable {
     let onWindow: (NSWindow) -> Void
 
@@ -239,9 +240,79 @@ struct WindowAccessor: NSViewRepresentable {
 
     final class AccessorView: NSView {
         var onWindow: ((NSWindow) -> Void)?
+        private var frameObs: NSKeyValueObservation?
+        private var observers: [NSObjectProtocol] = []
+        private var isRepositioning = false
+        private var naturalPitch: CGFloat?
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            if let window { DispatchQueue.main.async { self.onWindow?(window) } }
+            cleanup()
+            guard let window else { return }
+            DispatchQueue.main.async { [weak self, weak window] in
+                guard let self, let window else { return }
+                self.onWindow?(window)
+                self.attachTrafficLightPin(to: window)
+                self.positionTrafficLights(in: window)
+            }
         }
+
+        private func attachTrafficLightPin(to window: NSWindow) {
+            if let close = window.standardWindowButton(.closeButton),
+               let mini = window.standardWindowButton(.miniaturizeButton) {
+                let p = mini.frame.minX - close.frame.minX
+                if p > 10 { naturalPitch = p }
+                frameObs = close.observe(\.frame, options: [.new]) { [weak self, weak window] _, _ in
+                    guard let self, let window, !self.isRepositioning else { return }
+                    self.positionTrafficLights(in: window)
+                }
+            }
+            let nc = NotificationCenter.default
+            for name in [NSWindow.didResizeNotification,
+                         NSWindow.didExitFullScreenNotification,
+                         NSWindow.didBecomeKeyNotification,
+                         NSWindow.didResignKeyNotification] {
+                observers.append(nc.addObserver(forName: name, object: window, queue: .main) { [weak self, weak window] _ in
+                    guard let self, let window else { return }
+                    self.positionTrafficLights(in: window)
+                })
+            }
+        }
+
+        private func positionTrafficLights(in window: NSWindow) {
+            guard !isRepositioning,
+                  !window.styleMask.contains(.fullScreen),
+                  let close = window.standardWindowButton(.closeButton),
+                  let mini = window.standardWindowButton(.miniaturizeButton),
+                  let zoom = window.standardWindowButton(.zoomButton),
+                  let container = close.superview else { return }
+
+            let btnW = close.frame.width
+            let btnH = close.frame.height
+            let pitch = naturalPitch ?? max(mini.frame.minX - close.frame.minX, btnW + 6)
+            let groupW = btnW + pitch * 2
+
+            let startWinX = ((Theme.railWidth - groupW) / 2).rounded()
+            let winTargetY = window.frame.height - Theme.trafficLightMidY - btnH / 2
+            let originInSuper = container.convert(NSPoint(x: startWinX, y: winTargetY), from: nil)
+
+            isRepositioning = true
+            defer { isRepositioning = false }
+            for (i, b) in [close, mini, zoom].enumerated() {
+                let target = NSPoint(x: (originInSuper.x + CGFloat(i) * pitch).rounded(),
+                                     y: originInSuper.y.rounded())
+                if abs(b.frame.origin.x - target.x) > 0.5 || abs(b.frame.origin.y - target.y) > 0.5 {
+                    b.setFrameOrigin(target)
+                }
+            }
+        }
+
+        private func cleanup() {
+            frameObs = nil
+            observers.forEach { NotificationCenter.default.removeObserver($0) }
+            observers.removeAll()
+        }
+
+        deinit { cleanup() }
     }
 }

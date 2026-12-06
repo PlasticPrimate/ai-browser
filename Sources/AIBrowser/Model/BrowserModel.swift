@@ -203,6 +203,24 @@ final class BrowserModel: ObservableObject {
         sites.move(fromOffsets: source, toOffset: destination)
     }
 
+    func moveSite(id: UUID, by delta: Int) {
+        guard let i = sites.firstIndex(where: { $0.id == id }) else { return }
+        let dest = i + delta
+        guard sites.indices.contains(dest) else { return }
+        withAnimation(Theme.snappy) {
+            sites.move(fromOffsets: IndexSet(integer: i), toOffset: delta > 0 ? dest + 1 : dest)
+        }
+    }
+
+    func moveSite(fromID: UUID, toID: UUID) {
+        guard fromID != toID,
+              let from = sites.firstIndex(where: { $0.id == fromID }),
+              let to = sites.firstIndex(where: { $0.id == toID }) else { return }
+        withAnimation(Theme.snappy) {
+            sites.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        }
+    }
+
     func restoreDefaults() {
         for d in AISite.defaults where !sites.contains(where: { $0.id == d.id }) {
             sites.insert(d, at: min(AISite.defaults.firstIndex(of: d) ?? 0, sites.count))
