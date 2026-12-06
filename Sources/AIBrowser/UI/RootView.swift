@@ -134,6 +134,8 @@ struct Viewport: View {
 
             if model.sites.isEmpty {
                 EmptyState()
+            } else if let site = model.selectedSite, model.activeTab == nil {
+                SuspendedState(site: site)
             }
         }
         .overlay {
@@ -206,6 +208,36 @@ struct ToastView: View {
             .background(Capsule().fill(.ultraThinMaterial))
             .overlay(Capsule().strokeBorder(Theme.hairline))
             .shadow(color: .black.opacity(0.4), radius: 12, y: 4)
+    }
+}
+
+struct SuspendedState: View {
+    @EnvironmentObject private var model: BrowserModel
+    let site: AISite
+
+    var body: some View {
+        VStack(spacing: 14) {
+            FaviconView(site: site, size: 36)
+                .opacity(0.65)
+                .saturation(0.4)
+            VStack(spacing: 4) {
+                Text("\(site.name) is suspended")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                Text("Memory freed. Click to resume where you left off.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.textDim)
+            }
+            Button("Wake \(site.name)") {
+                model.wakeTab(for: site)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.regular)
+            .padding(.top, 2)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .onTapGesture { model.wakeTab(for: site) }
     }
 }
 

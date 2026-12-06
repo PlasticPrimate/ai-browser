@@ -40,10 +40,10 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Sleep Inactive Tabs")
+                        Text("Suspend Inactive Tabs")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(Theme.textDim)
-                        Text("\(model.loadedSiteIDs.count) of \(model.sites.count) loaded · never sleeps working tabs")
+                        Text("\(model.loadedSiteIDs.count) of \(model.sites.count) loaded · never suspends working tabs")
                             .font(.system(size: 10))
                             .foregroundStyle(Theme.textDim.opacity(0.75))
                     }

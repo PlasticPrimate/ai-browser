@@ -66,6 +66,7 @@ final class BrowserModel: ObservableObject {
     @Published var toast: String?
     @Published private(set) var tabActivity: [UUID: AIActivityState] = [:]
     @Published private(set) var loadedSiteIDs: Set<UUID> = []
+    @Published private(set) var suspendedSelectedIDs: Set<UUID> = []
 
     /// Live web views, created lazily on first visit and kept alive while active/working,
     /// then automatically unloaded after `sleepInterval` of inactivity to save RAM.
@@ -142,7 +143,10 @@ final class BrowserModel: ObservableObject {
 
     var selectedSite: AISite? { sites.first { $0.id == selectedID } }
 
-    var activeTab: WebTab? { selectedSite.map(tab(for:)) }
+    var activeTab: WebTab? {
+        guard let site = selectedSite, !suspendedSelectedIDs.contains(site.id) else { return nil }
+        return tab(for: site)
+    }
 
     func isLoaded(_ site: AISite) -> Bool {
         loadedSiteIDs.contains(site.id)
@@ -159,15 +163,20 @@ final class BrowserModel: ObservableObject {
         return t
     }
 
-    /// Unloads an inactive tab's WKWebView to release its WebContent process RAM,
-    /// preserving its current URL so clicking back restores the same conversation.
-    func sleepTab(for siteID: UUID) {
-        guard siteID != selectedID,
-              let tab = tabs[siteID],
-              tabActivity[siteID] != .working,
-              !tab.hasOpenPopups else { return }
+    /// Unloads a tab's WKWebView to release its WebContent process RAM,
+    /// preserving its current URL so waking it restores the same conversation.
+    func suspendTab(for siteID: UUID, manual: Bool = false) {
+        guard let tab = tabs[siteID] else { return }
+        if !manual {
+            guard siteID != selectedID,
+                  (tabActivity[siteID] ?? .idle) == .idle,
+                  !tab.hasOpenPopups else { return }
+        }
         if let current = tab.currentHTTPURL {
             lastURLs[siteID] = current
+        }
+        if manual && siteID == selectedID {
+            suspendedSelectedIDs.insert(siteID)
         }
         tab.teardown()
         tabs.removeValue(forKey: siteID)
@@ -176,13 +185,15 @@ final class BrowserModel: ObservableObject {
         if tabActivity[siteID] != .idle {
             tabActivity[siteID] = .idle
         }
+        if manual, let name = sites.first(where: { $0.id == siteID })?.name {
+            showToast("Suspended \(name)")
+        }
     }
 
-    func sleepInactiveTabs() {
-        let candidates = Array(tabs.keys).filter { id in
-            id != selectedID && tabActivity[id] != .working && tabActivity[id] != .done
-        }
-        for id in candidates { sleepTab(for: id) }
+    func wakeTab(for site: AISite) {
+        suspendedSelectedIDs.remove(site.id)
+        lastActiveAt[site.id] = Date()
+        _ = tab(for: site)
     }
 
     func sweepIdleTabs() {
@@ -191,11 +202,11 @@ final class BrowserModel: ObservableObject {
         for (id, tab) in Array(tabs) {
             guard id != selectedID else { continue }
             let state = tabActivity[id] ?? .idle
-            // Never unload a tab that is actively generating or has an unseen completed result.
+            // Never auto-suspend a tab that is actively generating or has an unseen completed result.
             guard state == .idle, !tab.hasOpenPopups else { continue }
             let last = lastActiveAt[id] ?? .distantPast
             if now.timeIntervalSince(last) >= maxIdle {
-                sleepTab(for: id)
+                suspendTab(for: id, manual: false)
             }
         }
     }
@@ -241,9 +252,16 @@ final class BrowserModel: ObservableObject {
     }
 
     func select(_ site: AISite) {
-        guard site.id != selectedID else { return }
         let now = Date()
+        if site.id == selectedID {
+            if suspendedSelectedIDs.contains(site.id) {
+                withAnimation(Theme.snappy) { suspendedSelectedIDs.remove(site.id) }
+                lastActiveAt[site.id] = now
+            }
+            return
+        }
         if let prev = selectedID { lastActiveAt[prev] = now }
+        suspendedSelectedIDs.remove(site.id)
         lastActiveAt[site.id] = now
         withAnimation(Theme.spring) { selectedID = site.id }
         if tabActivity[site.id] == .done {
@@ -258,14 +276,23 @@ final class BrowserModel: ObservableObject {
 
     // MARK: Navigation
 
-    func reload() { activeTab?.webView.reload() }
-    func hardReload() { activeTab?.webView.reloadFromOrigin() }
+    func reload() {
+        guard let site = selectedSite else { return }
+        if suspendedSelectedIDs.contains(site.id) { wakeTab(for: site); return }
+        activeTab?.webView.reload()
+    }
+    func hardReload() {
+        guard let site = selectedSite else { return }
+        if suspendedSelectedIDs.contains(site.id) { wakeTab(for: site); return }
+        activeTab?.webView.reloadFromOrigin()
+    }
     func goBack() { activeTab?.webView.goBack() }
     func goForward() { activeTab?.webView.goForward() }
     func goHome() {
         guard let site = selectedSite else { return }
         lastURLs.removeValue(forKey: site.id)
-        activeTab?.webView.load(URLRequest(url: site.url))
+        suspendedSelectedIDs.remove(site.id)
+        tab(for: site).webView.load(URLRequest(url: site.url))
     }
 
     func zoom(by delta: CGFloat) {
@@ -300,6 +327,7 @@ final class BrowserModel: ObservableObject {
         guard let i = sites.firstIndex(where: { $0.id == site.id }) else { return }
         tabs.removeValue(forKey: site.id)?.teardown()
         loadedSiteIDs.remove(site.id)
+        suspendedSelectedIDs.remove(site.id)
         lastActiveAt.removeValue(forKey: site.id)
         lastURLs.removeValue(forKey: site.id)
         doneClearTasks.removeValue(forKey: site.id)?.cancel()

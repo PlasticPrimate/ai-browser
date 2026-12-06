@@ -65,10 +65,16 @@ struct RailIcon: View {
         .onHover { h in withAnimation(Theme.snappy) { hovering = h } }
         .help(index < 9 ? "\(site.name)   ⌘\(index + 1)" : site.name)
         .contextMenu {
-            Button("Reload") { model.tab(for: site).webView.reload() }
-            Button("Go to Home Page") { model.tab(for: site).webView.load(URLRequest(url: site.url)) }
-            if !isActive && model.isLoaded(site) && !isWorking {
-                Button("Sleep Tab (Free RAM)") { model.sleepTab(for: site.id) }
+            Button("Reload") {
+                model.wakeTab(for: site)
+                model.tab(for: site).webView.reload()
+            }
+            Button("Go to Home Page") {
+                model.select(site)
+                model.goHome()
+            }
+            if model.isLoaded(site) {
+                Button("Suspend") { model.suspendTab(for: site.id, manual: true) }
             }
             Divider()
             Button("Edit…") { model.sheet = .edit(site) }
