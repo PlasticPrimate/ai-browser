@@ -66,8 +66,11 @@ struct RailIcon: View {
         .help(index < 9 ? "\(site.name)   ⌘\(index + 1)" : site.name)
         .contextMenu {
             Button("Reload") {
-                model.wakeTab(for: site)
-                model.tab(for: site).webView.reload()
+                if model.isLoaded(site) {
+                    model.tab(for: site).webView.reload()
+                } else {
+                    model.select(site)
+                }
             }
             Button("Go to Home Page") {
                 model.select(site)

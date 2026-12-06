@@ -126,7 +126,7 @@ struct Viewport: View {
                 .fill(Theme.card)
                 .shadow(color: .black.opacity(0.5), radius: 18, y: 6)
 
-            WebHost(activeTab: model.activeTab)
+            WebHost(tabID: model.activeTab?.instanceID, webView: model.activeTab?.webView)
 
             if let tab = model.activeTab {
                 LoadBar(tab: tab, accent: accent)

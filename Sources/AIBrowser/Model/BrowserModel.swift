@@ -66,7 +66,7 @@ final class BrowserModel: ObservableObject {
     @Published var toast: String?
     @Published private(set) var tabActivity: [UUID: AIActivityState] = [:]
     @Published private(set) var loadedSiteIDs: Set<UUID> = []
-    @Published private(set) var suspendedSelectedIDs: Set<UUID> = []
+    @Published private(set) var suspendedSelectedID: UUID?
 
     /// Live web views, created lazily on first visit and kept alive while active/working,
     /// then automatically unloaded after `sleepInterval` of inactivity to save RAM.
@@ -118,7 +118,9 @@ final class BrowserModel: ObservableObject {
         }
         let savedID = d.string(forKey: Key.selected).flatMap(UUID.init(uuidString:))
         selectedID = sites.contains { $0.id == savedID } ? savedID : sites.first?.id
-        if let id = selectedID { lastActiveAt[id] = Date() }
+        if let initial = sites.first(where: { $0.id == selectedID }) {
+            ensureTabLoaded(for: initial)
+        }
         if migrated { saveSites() }
         startIdleSweeper()
     }
@@ -144,24 +146,28 @@ final class BrowserModel: ObservableObject {
 
     var selectedSite: AISite? { sites.first { $0.id == selectedID } }
 
+    /// Pure read-only lookup of the currently visible tab (nil if no site or actively suspended).
     var activeTab: WebTab? {
-        guard let site = selectedSite, !suspendedSelectedIDs.contains(site.id) else { return nil }
-        return tab(for: site)
+        guard let id = selectedID, suspendedSelectedID != id else { return nil }
+        return tabs[id]
     }
 
     func isLoaded(_ site: AISite) -> Bool {
         loadedSiteIDs.contains(site.id)
     }
 
-    func tab(for site: AISite) -> WebTab {
+    @discardableResult
+    func ensureTabLoaded(for site: AISite) -> WebTab {
         if let t = tabs[site.id] { return t }
         let t = WebTab(site: site, initialURL: lastURLs[site.id], model: self)
         tabs[site.id] = t
         lastActiveAt[site.id] = Date()
-        DispatchQueue.main.async { [weak self] in
-            self?.loadedSiteIDs.insert(site.id)
-        }
+        loadedSiteIDs.insert(site.id)
         return t
+    }
+
+    func tab(for site: AISite) -> WebTab {
+        ensureTabLoaded(for: site)
     }
 
     /// Unloads a tab's WKWebView to release its WebContent process RAM,
@@ -190,7 +196,7 @@ final class BrowserModel: ObservableObject {
             lastURLs[siteID] = current
         }
         if manual && siteID == selectedID {
-            suspendedSelectedIDs.insert(siteID)
+            suspendedSelectedID = siteID
         }
         tab.teardown()
         tabs.removeValue(forKey: siteID)
@@ -206,9 +212,11 @@ final class BrowserModel: ObservableObject {
     }
 
     func wakeTab(for site: AISite) {
-        suspendedSelectedIDs.remove(site.id)
+        if suspendedSelectedID == site.id {
+            suspendedSelectedID = nil
+        }
         lastActiveAt[site.id] = Date()
-        _ = tab(for: site)
+        ensureTabLoaded(for: site)
     }
 
     func sweepIdleTabs() {
@@ -269,14 +277,17 @@ final class BrowserModel: ObservableObject {
     func select(_ site: AISite) {
         let now = Date()
         if site.id == selectedID {
-            if suspendedSelectedIDs.contains(site.id) {
-                withAnimation(Theme.snappy) { _ = suspendedSelectedIDs.remove(site.id) }
-                lastActiveAt[site.id] = now
+            if suspendedSelectedID == site.id || tabs[site.id] == nil {
+                withAnimation(Theme.snappy) {
+                    suspendedSelectedID = nil
+                    ensureTabLoaded(for: site)
+                }
             }
             return
         }
         if let prev = selectedID { lastActiveAt[prev] = now }
-        suspendedSelectedIDs.remove(site.id)
+        suspendedSelectedID = nil
+        ensureTabLoaded(for: site)
         lastActiveAt[site.id] = now
         withAnimation(Theme.spring) { selectedID = site.id }
         if tabActivity[site.id] == .done {
@@ -293,12 +304,12 @@ final class BrowserModel: ObservableObject {
 
     func reload() {
         guard let site = selectedSite else { return }
-        if suspendedSelectedIDs.contains(site.id) { wakeTab(for: site); return }
+        if suspendedSelectedID == site.id || tabs[site.id] == nil { wakeTab(for: site); return }
         activeTab?.webView.reload()
     }
     func hardReload() {
         guard let site = selectedSite else { return }
-        if suspendedSelectedIDs.contains(site.id) { wakeTab(for: site); return }
+        if suspendedSelectedID == site.id || tabs[site.id] == nil { wakeTab(for: site); return }
         activeTab?.webView.reloadFromOrigin()
     }
     func goBack() { activeTab?.webView.goBack() }
@@ -306,8 +317,8 @@ final class BrowserModel: ObservableObject {
     func goHome() {
         guard let site = selectedSite else { return }
         lastURLs.removeValue(forKey: site.id)
-        suspendedSelectedIDs.remove(site.id)
-        tab(for: site).webView.load(URLRequest(url: site.url))
+        suspendedSelectedID = nil
+        ensureTabLoaded(for: site).webView.load(URLRequest(url: site.url))
     }
 
     func zoom(by delta: CGFloat) {
@@ -342,7 +353,7 @@ final class BrowserModel: ObservableObject {
         guard let i = sites.firstIndex(where: { $0.id == site.id }) else { return }
         tabs.removeValue(forKey: site.id)?.teardown()
         loadedSiteIDs.remove(site.id)
-        suspendedSelectedIDs.remove(site.id)
+        if suspendedSelectedID == site.id { suspendedSelectedID = nil }
         draftSiteIDs.remove(site.id)
         lastActiveAt.removeValue(forKey: site.id)
         lastURLs.removeValue(forKey: site.id)
@@ -351,7 +362,9 @@ final class BrowserModel: ObservableObject {
         withAnimation(Theme.spring) {
             sites.remove(at: i)
             if selectedID == site.id {
-                selectedID = sites.isEmpty ? nil : sites[min(i, sites.count - 1)].id
+                let next = sites.isEmpty ? nil : sites[min(i, sites.count - 1)]
+                selectedID = next?.id
+                if let next { ensureTabLoaded(for: next) }
             }
         }
     }
