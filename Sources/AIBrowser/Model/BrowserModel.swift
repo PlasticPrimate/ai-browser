@@ -171,6 +171,23 @@ final class BrowserModel: ObservableObject {
         withAnimation(Theme.spring) { sidebarCollapsed.toggle() }
     }
 
+    func copyActivitySnapshot() {
+        guard let site = selectedSite, let wv = activeTab?.webView else { return }
+        wv.evaluateJavaScript(ActivitySnapshot.captureJS) { [weak self] result, error in
+            Task { @MainActor in
+                guard let self else { return }
+                if let json = result as? String {
+                    let pb = NSPasteboard.general
+                    pb.clearContents()
+                    pb.setString(json, forType: .string)
+                    self.showToast("Copied \(site.name) snapshot to clipboard")
+                } else {
+                    self.showToast("Snapshot failed: \(error?.localizedDescription ?? "unknown")")
+                }
+            }
+        }
+    }
+
     // MARK: Editing
 
     func add(name: String, url: URL, accent: Accent) {

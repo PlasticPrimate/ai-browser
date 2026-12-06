@@ -42,9 +42,13 @@ final class WebTab: NSObject, ObservableObject {
     init(site: AISite, model: BrowserModel) {
         siteID = site.id
         self.model = model
-        // ActivityMonitor injection is disabled until each site's working/typing/done signals
-        // are verified live against authenticated sessions (no guesswork heuristics).
+        // Passive privacy-safe snapshot recorder (no JS->native bridge) for ⇧⌘D diagnostics.
         let config = Self.makeConfiguration()
+        config.userContentController.addUserScript(
+            WKUserScript(source: ActivitySnapshot.passiveRecorderJS,
+                         injectionTime: .atDocumentStart,
+                         forMainFrameOnly: true)
+        )
         let dropWV = DropFriendlyWebView(frame: .zero, configuration: config)
         dropWV.onToast = { [weak model] msg in model?.showToast(msg) }
         webView = dropWV
