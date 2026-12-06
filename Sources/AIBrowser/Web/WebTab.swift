@@ -35,7 +35,9 @@ final class WebTab: NSObject, ObservableObject {
     init(site: AISite, model: BrowserModel) {
         siteID = site.id
         self.model = model
-        webView = WKWebView(frame: .zero, configuration: Self.makeConfiguration())
+        let dropWV = DropFriendlyWebView(frame: .zero, configuration: Self.makeConfiguration())
+        dropWV.onToast = { [weak model] msg in model?.showToast(msg) }
+        webView = dropWV
         super.init()
 
         webView.customUserAgent = Self.safariUserAgent

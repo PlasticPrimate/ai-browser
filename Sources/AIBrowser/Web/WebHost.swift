@@ -27,6 +27,8 @@ final class WebHostView: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
     func show(_ webView: WKWebView?) {
         guard let webView else {
             subviews.forEach { $0.isHidden = true }
