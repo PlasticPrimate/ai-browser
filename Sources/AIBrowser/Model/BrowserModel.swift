@@ -42,8 +42,16 @@ final class BrowserModel: ObservableObject {
 
     init() {
         let d = UserDefaults.standard
+        var migrated = false
         if let data = d.data(forKey: Key.sites),
-           let saved = try? JSONDecoder().decode([AISite].self, from: data), !saved.isEmpty {
+           var saved = try? JSONDecoder().decode([AISite].self, from: data), !saved.isEmpty {
+            let antigravityID = UUID(uuidString: "A1B20000-0000-0000-0000-000000000003")!
+            let oldURL = URL(string: "https://antigravity.google")!
+            let newURL = URL(string: "https://antigravity.google.com/remote")!
+            for i in saved.indices where saved[i].id == antigravityID && saved[i].url == oldURL {
+                saved[i].url = newURL
+                migrated = true
+            }
             sites = saved
         } else {
             sites = AISite.defaults
@@ -52,6 +60,7 @@ final class BrowserModel: ObservableObject {
         treatment = HighlightTreatment(rawValue: d.string(forKey: Key.treatment) ?? "") ?? .rim
         let savedID = d.string(forKey: Key.selected).flatMap(UUID.init(uuidString:))
         selectedID = sites.contains { $0.id == savedID } ? savedID : sites.first?.id
+        if migrated { saveSites() }
     }
 
     private func saveSites() {

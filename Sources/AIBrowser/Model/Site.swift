@@ -56,7 +56,7 @@ extension AISite {
                name: "Claude", url: URL(string: "https://claude.ai")!,
                accent: .solid("#E57A44"), isBuiltIn: true),
         AISite(id: UUID(uuidString: "A1B20000-0000-0000-0000-000000000003")!,
-               name: "Antigravity", url: URL(string: "https://antigravity.google")!,
+               name: "Antigravity", url: URL(string: "https://antigravity.google.com/remote")!,
                accent: .iridescent, isBuiltIn: true),
         AISite(id: UUID(uuidString: "A1B20000-0000-0000-0000-000000000004")!,
                name: "Grok", url: URL(string: "https://grok.com")!,
