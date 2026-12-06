@@ -2,12 +2,10 @@ import SwiftUI
 
 struct Sidebar: View {
     @EnvironmentObject private var model: BrowserModel
-    var topInset: CGFloat = 44   // clears .unifiedCompact traffic lights (y=13..27)
+    var topInset: CGFloat = 40   // 13pt below .unifiedCompact traffic lights (y=13..27)
 
     var body: some View {
         VStack(spacing: 10) {
-            Color.clear.frame(height: topInset)
-
             ForEach(Array(model.sites.enumerated()), id: \.element.id) { index, site in
                 RailIcon(site: site,
                          index: index,
@@ -15,20 +13,19 @@ struct Sidebar: View {
                          treatment: model.treatment)
             }
 
-            Capsule()
-                .fill(Theme.hairline)
-                .frame(width: 36, height: 1)
-                .padding(.vertical, 2)
-
-            AddButton()
-
             Spacer(minLength: 0)
 
-            RailUtilityButton(symbol: "sidebar.left", help: "Hide sidebar  ⌘S") {
-                model.toggleSidebar()
+            VStack(spacing: 6) {
+                RailUtilityButton(symbol: "gearshape", help: "Settings  ⌘,") {
+                    model.sheet = .settings
+                }
+                RailUtilityButton(symbol: "sidebar.left", help: model.sidebarCollapsed ? "Show sidebar  ⌘S" : "Hide sidebar  ⌘S") {
+                    model.toggleSidebar()
+                }
             }
-            .padding(.bottom, 14)
+            .padding(.bottom, 12)
         }
+        .padding(.top, topInset)
         .frame(width: Theme.railWidth)
         .frame(maxHeight: .infinity)
         .overlay(alignment: .trailing) {
@@ -138,34 +135,7 @@ struct PressScaleStyle: ButtonStyle {
     }
 }
 
-// MARK: - Add / utility buttons
-
-struct AddButton: View {
-    @EnvironmentObject private var model: BrowserModel
-    @ViewState private var hovering = false
-
-    var body: some View {
-        Button { model.sheet = .add } label: {
-            ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(hovering ? Theme.hover : .clear)
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.white.opacity(hovering ? 0.18 : 0.09),
-                                  style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                Image(systemName: "plus")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(hovering ? 0.85 : 0.42))
-                    .rotationEffect(.degrees(hovering ? 90 : 0))
-            }
-            .frame(width: Theme.tileWidth, height: 36)
-            .frame(width: Theme.railWidth, height: 38)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressScaleStyle())
-        .onHover { h in withAnimation(Theme.spring) { hovering = h } }
-        .help("Add an AI  ⌘T")
-    }
-}
+// MARK: - Utility buttons
 
 struct RailUtilityButton: View {
     let symbol: String
@@ -176,11 +146,17 @@ struct RailUtilityButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 13, weight: .regular))
-                .foregroundStyle(Color.white.opacity(hovering ? 0.75 : 0.32))
-                .frame(width: 30, height: 26)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(hovering ? Theme.hover : .clear))
+                .font(.system(size: 20, weight: .regular))
+                .foregroundStyle(Color.white.opacity(hovering ? 0.88 : 0.44))
+                .frame(width: Theme.tileWidth, height: 42)
+                .background(
+                    RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
+                        .fill(hovering ? Theme.hover : .clear)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
+                                .strokeBorder(hovering ? Theme.hairline : .clear, lineWidth: 1)
+                        )
+                )
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())

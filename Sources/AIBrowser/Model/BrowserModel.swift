@@ -4,11 +4,13 @@ import AppKit
 enum SheetRoute: Identifiable {
     case add
     case edit(AISite)
+    case settings
 
     var id: String {
         switch self {
         case .add: "add"
         case .edit(let s): "edit-\(s.id)"
+        case .settings: "settings"
         }
     }
 }
@@ -40,6 +42,7 @@ final class BrowserModel: ObservableObject {
     /// so a streaming answer keeps going while you're on another tab.
     private var tabs: [UUID: WebTab] = [:]
     weak var window: NSWindow?
+    var checkForUpdates: (() -> Void)?
 
     init() {
         let d = UserDefaults.standard

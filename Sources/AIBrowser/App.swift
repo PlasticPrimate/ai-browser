@@ -18,6 +18,7 @@ struct AIBrowserApp: App {
             RootView()
                 .environmentObject(model)
                 .frame(minWidth: 720, minHeight: 480)
+                .onAppear { model.checkForUpdates = { updater.checkForUpdates(nil) } }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1320, height: 860)
@@ -25,6 +26,10 @@ struct AIBrowserApp: App {
             BrowserCommands(model: model)
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") { updater.checkForUpdates(nil) }
+            }
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") { model.sheet = .settings }
+                    .keyboardShortcut(",")
             }
         }
     }

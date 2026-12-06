@@ -42,8 +42,14 @@ struct RootView: View {
         .preferredColorScheme(.dark)
         .background(WindowAccessor { window in configure(window) })
         .sheet(item: $model.sheet) { route in
-            SiteEditor(route: route)
-                .environmentObject(model)
+            switch route {
+            case .settings:
+                SettingsView()
+                    .environmentObject(model)
+            case .add, .edit:
+                SiteEditor(route: route)
+                    .environmentObject(model)
+            }
         }
         .onChange(of: model.sidebarCollapsed) { _, collapsed in
             if !collapsed { peeking = false }
@@ -64,7 +70,7 @@ struct RootView: View {
             .onHover { h in if h { withAnimation(Theme.spring) { peeking = true } } }
 
         if peeking {
-            Sidebar(topInset: 38)
+            Sidebar(topInset: 34)
                 .background(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(.ultraThinMaterial)
