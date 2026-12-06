@@ -156,13 +156,27 @@ final class BrowserModel: ObservableObject {
         loadedSiteIDs.contains(site.id)
     }
 
+    func isSuspendedSelected(_ site: AISite) -> Bool {
+        selectedID == site.id && suspendedSelectedID == site.id
+    }
+
+    /// Creates and stores the WebTab without mutating @Published state yet,
+    /// so callers can update all @Published properties atomically afterward.
     @discardableResult
-    func ensureTabLoaded(for site: AISite) -> WebTab {
+    private func prepareTab(for site: AISite) -> WebTab {
         if let t = tabs[site.id] { return t }
         let t = WebTab(site: site, initialURL: lastURLs[site.id], model: self)
         tabs[site.id] = t
         lastActiveAt[site.id] = Date()
-        loadedSiteIDs.insert(site.id)
+        return t
+    }
+
+    @discardableResult
+    func ensureTabLoaded(for site: AISite) -> WebTab {
+        let t = prepareTab(for: site)
+        if !loadedSiteIDs.contains(site.id) {
+            loadedSiteIDs.insert(site.id)
+        }
         return t
     }
 
@@ -195,14 +209,16 @@ final class BrowserModel: ObservableObject {
         if let current = tab.currentHTTPURL {
             lastURLs[siteID] = current
         }
+        // Tear down WebKit view first before publishing SwiftUI state updates.
+        tab.teardown()
+        tabs.removeValue(forKey: siteID)
+        draftSiteIDs.remove(siteID)
+        doneClearTasks.removeValue(forKey: siteID)?.cancel()
+
         if manual && siteID == selectedID {
             suspendedSelectedID = siteID
         }
-        tab.teardown()
-        tabs.removeValue(forKey: siteID)
         loadedSiteIDs.remove(siteID)
-        draftSiteIDs.remove(siteID)
-        doneClearTasks.removeValue(forKey: siteID)?.cancel()
         if manual, tabActivity[siteID] != .idle {
             tabActivity[siteID] = .idle
         }
@@ -212,11 +228,14 @@ final class BrowserModel: ObservableObject {
     }
 
     func wakeTab(for site: AISite) {
+        prepareTab(for: site)
+        lastActiveAt[site.id] = Date()
         if suspendedSelectedID == site.id {
             suspendedSelectedID = nil
         }
-        lastActiveAt[site.id] = Date()
-        ensureTabLoaded(for: site)
+        if !loadedSiteIDs.contains(site.id) {
+            loadedSiteIDs.insert(site.id)
+        }
     }
 
     func sweepIdleTabs() {
@@ -278,18 +297,16 @@ final class BrowserModel: ObservableObject {
         let now = Date()
         if site.id == selectedID {
             if suspendedSelectedID == site.id || tabs[site.id] == nil {
-                withAnimation(Theme.snappy) {
-                    suspendedSelectedID = nil
-                    ensureTabLoaded(for: site)
-                }
+                wakeTab(for: site)
             }
             return
         }
         if let prev = selectedID { lastActiveAt[prev] = now }
-        suspendedSelectedID = nil
-        ensureTabLoaded(for: site)
+        prepareTab(for: site)
         lastActiveAt[site.id] = now
-        withAnimation(Theme.spring) { selectedID = site.id }
+        if suspendedSelectedID != nil { suspendedSelectedID = nil }
+        if !loadedSiteIDs.contains(site.id) { loadedSiteIDs.insert(site.id) }
+        selectedID = site.id
         if tabActivity[site.id] == .done {
             scheduleClearDone(for: site.id, after: 1.8)
         }

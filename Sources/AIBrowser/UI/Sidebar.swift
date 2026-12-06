@@ -6,12 +6,8 @@ struct Sidebar: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            ForEach(Array(model.sites.enumerated()), id: \.element.id) { index, site in
-                RailIcon(site: site,
-                         index: index,
-                         isActive: site.id == model.selectedID,
-                         activity: model.activity(for: site),
-                         treatment: model.treatment)
+            ForEach(model.sites) { site in
+                RailIcon(site: site, index: model.sites.firstIndex(of: site) ?? 0)
             }
 
             Spacer(minLength: 0)
@@ -42,13 +38,15 @@ struct Sidebar: View {
 struct RailIcon: View {
     let site: AISite
     let index: Int
-    let isActive: Bool
-    let activity: AIActivityState
-    let treatment: HighlightTreatment
 
     @EnvironmentObject private var model: BrowserModel
     @ViewState private var hovering = false
 
+    private var isSelected: Bool { site.id == model.selectedID }
+    private var isSuspendedSelected: Bool { model.isSuspendedSelected(site) }
+    private var isActive: Bool { isSelected && !isSuspendedSelected }
+    private var activity: AIActivityState { model.activity(for: site) }
+    private var treatment: HighlightTreatment { model.treatment }
     private var isWorking: Bool { activity == .working }
     private var isDone: Bool { activity == .done }
 
@@ -62,27 +60,45 @@ struct RailIcon: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
-        .onHover { h in withAnimation(Theme.snappy) { hovering = h } }
+        .onHover { h in hovering = h }
         .help(index < 9 ? "\(site.name)   ⌘\(index + 1)" : site.name)
         .contextMenu {
+            // Defer actions out of AppKit's NSMenu tracking loop so SwiftUI & WebKit update cleanly.
             Button("Reload") {
-                if model.isLoaded(site) {
-                    model.tab(for: site).webView.reload()
-                } else {
-                    model.select(site)
+                hovering = false
+                DispatchQueue.main.async {
+                    if model.isLoaded(site) {
+                        model.tab(for: site).webView.reload()
+                    } else {
+                        model.select(site)
+                    }
                 }
             }
             Button("Go to Home Page") {
-                model.select(site)
-                model.goHome()
+                hovering = false
+                DispatchQueue.main.async {
+                    model.select(site)
+                    model.goHome()
+                }
             }
             if model.isLoaded(site) {
-                Button("Suspend") { model.suspendTab(for: site.id, manual: true) }
+                Button("Suspend") {
+                    hovering = false
+                    DispatchQueue.main.async {
+                        model.suspendTab(for: site.id, manual: true)
+                    }
+                }
             }
             Divider()
-            Button("Edit…") { model.sheet = .edit(site) }
+            Button("Edit…") {
+                hovering = false
+                DispatchQueue.main.async { model.sheet = .edit(site) }
+            }
             if !site.isBuiltIn {
-                Button("Remove", role: .destructive) { model.remove(site) }
+                Button("Remove", role: .destructive) {
+                    hovering = false
+                    DispatchQueue.main.async { model.remove(site) }
+                }
             }
         }
     }
@@ -91,59 +107,61 @@ struct RailIcon: View {
     private func tile(phase: Double) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
         let accent = site.accent
-        // Lit when selected OR working in the background (dimmed when unselected).
+        // Lit when actively selected (not suspended) OR working in the background (dimmed).
         let isLit = isActive || isWorking
-        let intensity: Double = isActive ? 1.0 : 0.46
+        let intensity: Double = isActive ? 1.0 : (isWorking ? 0.46 : 0.0)
 
         ZStack {
+            // Stable unlit hover/suspended base layer (never torn down during state flips)
+            shape
+                .fill(hovering && !isLit ? Theme.hover : .clear)
+                .overlay(
+                    shape.strokeBorder(
+                        isSuspendedSelected
+                            ? Theme.hairline.opacity(1.8)
+                            : (isDone && !isLit ? accent.primary.opacity(0.26) : (hovering && !isLit ? Theme.hairline : .clear)),
+                        style: isSuspendedSelected ? StrokeStyle(lineWidth: 1, dash: [3, 3]) : StrokeStyle(lineWidth: 1)
+                    )
+                )
+
+            // Stable lit highlight layer driven purely by opacity (eliminates conditional transition desync)
             switch treatment {
             case .rim:
-                if isLit {
+                ZStack {
                     shape.fill(Theme.card.opacity(isActive ? 0.92 : 0.65))
                         .overlay(shape.fill(accent.primary.opacity(0.14 * intensity)))
                         .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.09 * intensity), .clear],
                                                            startPoint: .top, endPoint: .center)))
                     shape.strokeBorder(accent.rim(phase: phase, animated: isWorking),
                                        lineWidth: isActive ? 1.5 : 1.25)
-                        .opacity(intensity)
                         .shadow(color: accent.primary.opacity(0.48 * intensity), radius: isActive ? 8 : 5)
-                } else {
-                    shape.fill(hovering ? Theme.hover : .clear)
-                        .overlay(shape.strokeBorder(isDone ? accent.primary.opacity(0.26) : (hovering ? Theme.hairline : .clear),
-                                                    lineWidth: 1))
                 }
+                .opacity(isLit ? intensity : 0)
 
             case .glow:
-                if isLit {
+                ZStack {
                     Capsule()
                         .fill(accent.fill(phase: phase, animated: isWorking))
                         .frame(width: 46, height: 32)
                         .blur(radius: 15)
-                        .opacity(0.72 * intensity)
-                    shape.fill(Color.white.opacity(0.06 * intensity))
+                        .opacity(0.72)
+                    shape.fill(Color.white.opacity(0.06))
                         .overlay(shape.strokeBorder(accent.rim(phase: phase, animated: isWorking), lineWidth: 0.9)
-                            .opacity(0.55 * intensity))
-                } else {
-                    shape.fill(hovering ? Theme.hover : .clear)
-                        .overlay(shape.strokeBorder(isDone ? accent.primary.opacity(0.24) : .clear, lineWidth: 1))
+                            .opacity(0.55))
                 }
+                .opacity(isLit ? intensity : 0)
 
             case .tile:
-                if isLit {
-                    shape.fill(accent.fill(phase: phase, animated: isWorking))
-                        .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.24), .clear],
-                                                           startPoint: .top, endPoint: .center)))
-                        .overlay(shape.strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75))
-                        .opacity(isActive ? 1.0 : 0.42)
-                        .shadow(color: accent.primary.opacity(0.38 * intensity), radius: isActive ? 9 : 5, y: 2)
-                } else {
-                    shape.fill(hovering ? Theme.hover : .clear)
-                        .overlay(shape.strokeBorder(isDone ? accent.primary.opacity(0.24) : .clear, lineWidth: 1))
-                }
+                shape.fill(accent.fill(phase: phase, animated: isWorking))
+                    .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.24), .clear],
+                                                       startPoint: .top, endPoint: .center)))
+                    .overlay(shape.strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75))
+                    .shadow(color: accent.primary.opacity(0.38 * intensity), radius: isActive ? 9 : 5, y: 2)
+                    .opacity(isActive ? 1.0 : (isWorking ? 0.42 : 0.0))
             }
 
             FaviconView(site: site)
-                .opacity(isActive ? 1 : (isWorking || isDone ? 0.86 : (hovering ? 0.92 : 0.62)))
+                .opacity(isActive ? 1 : (isWorking || isDone ? 0.86 : (hovering ? 0.92 : (isSuspendedSelected ? 0.48 : 0.62))))
                 .saturation(isActive || isWorking || isDone || hovering ? 1 : 0.25)
                 .shadow(color: .black.opacity(isActive ? 0.32 : 0), radius: 2, y: 1)
         }
@@ -156,7 +174,8 @@ struct RailIcon: View {
             }
         }
         .scaleEffect(hovering && !isActive ? 1.05 : 1)
-        .animation(Theme.spring, value: isActive)
+        .animation(Theme.snappy, value: isActive)
+        .animation(Theme.snappy, value: isSuspendedSelected)
         .animation(Theme.snappy, value: hovering)
         .animation(Theme.snappy, value: activity)
     }
