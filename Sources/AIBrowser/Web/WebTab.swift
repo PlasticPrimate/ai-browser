@@ -1,0 +1,271 @@
+import AppKit
+import WebKit
+
+/// One permanent tab: owns a WKWebView for the lifetime of the app.
+@MainActor
+final class WebTab: NSObject, ObservableObject {
+    static let safariUserAgent =
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15"
+
+    let siteID: UUID
+    let webView: WKWebView
+
+    @Published private(set) var progress: Double = 0
+    @Published private(set) var isLoading = false
+    @Published private(set) var canGoBack = false
+    @Published private(set) var canGoForward = false
+
+    private weak var model: BrowserModel?
+    private var observations: [NSKeyValueObservation] = []
+    private var popups: [PopupWindowController] = []
+    private var downloadDestinations: [ObjectIdentifier: URL] = [:]
+
+    static func makeConfiguration() -> WKWebViewConfiguration {
+        let c = WKWebViewConfiguration()
+        c.websiteDataStore = .default()                      // persistent cookies / logins
+        c.preferences.javaScriptCanOpenWindowsAutomatically = true
+        c.preferences.isElementFullscreenEnabled = true
+        c.preferences.inactiveSchedulingPolicy = .none       // don't throttle background tabs (streaming)
+        c.mediaTypesRequiringUserActionForPlayback = []
+        c.allowsAirPlayForMediaPlayback = true
+        c.applicationNameForUserAgent = "Version/26.1 Safari/605.1.15"
+        return c
+    }
+
+    init(site: AISite, model: BrowserModel) {
+        siteID = site.id
+        self.model = model
+        webView = WKWebView(frame: .zero, configuration: Self.makeConfiguration())
+        super.init()
+
+        webView.customUserAgent = Self.safariUserAgent
+        webView.allowsBackForwardNavigationGestures = true
+        webView.allowsMagnification = true
+        webView.isInspectable = true
+        webView.underPageBackgroundColor = Theme.frameNS
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+
+        observations = [
+            webView.observe(\.estimatedProgress) { [weak self] wv, _ in
+                MainActor.assumeIsolated { self?.progress = wv.estimatedProgress }
+            },
+            webView.observe(\.isLoading) { [weak self] wv, _ in
+                MainActor.assumeIsolated { self?.isLoading = wv.isLoading }
+            },
+            webView.observe(\.canGoBack) { [weak self] wv, _ in
+                MainActor.assumeIsolated { self?.canGoBack = wv.canGoBack }
+            },
+            webView.observe(\.canGoForward) { [weak self] wv, _ in
+                MainActor.assumeIsolated { self?.canGoForward = wv.canGoForward }
+            },
+        ]
+
+        webView.load(URLRequest(url: site.url))
+    }
+
+    func teardown() {
+        observations.removeAll()
+        webView.stopLoading()
+        webView.navigationDelegate = nil
+        webView.uiDelegate = nil
+        webView.removeFromSuperview()
+        popups.forEach { $0.window.close() }
+    }
+
+    // MARK: Helpers
+
+    private static func registrableDomain(_ host: String?) -> String? {
+        guard let parts = host?.lowercased().split(separator: "."), parts.count >= 2 else { return host }
+        return parts.suffix(2).joined(separator: ".")
+    }
+
+    private func isSameSite(_ a: URL?, _ b: URL?) -> Bool {
+        guard let x = Self.registrableDomain(a?.host), let y = Self.registrableDomain(b?.host) else { return false }
+        return x == y
+    }
+
+    private func uniqueDownloadURL(for filename: String) -> URL {
+        let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let safe = filename.isEmpty ? "download" : filename.replacingOccurrences(of: "/", with: "-")
+        var url = dir.appendingPathComponent(safe)
+        let base = url.deletingPathExtension().lastPathComponent, ext = url.pathExtension
+        var n = 1
+        while FileManager.default.fileExists(atPath: url.path) {
+            n += 1
+            url = dir.appendingPathComponent(ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)")
+        }
+        return url
+    }
+}
+
+// MARK: - Navigation
+
+extension WebTab: WKNavigationDelegate {
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+        if action.shouldPerformDownload { return .download }
+        guard let url = action.request.url, let scheme = url.scheme?.lowercased() else { return .allow }
+
+        // mailto:, tel:, app deep links → hand to the system.
+        if !["http", "https", "about", "blob", "data", "file", "javascript"].contains(scheme) {
+            NSWorkspace.shared.open(url)
+            return .cancel
+        }
+        // ⌘-click a link → open in the default browser.
+        if action.navigationType == .linkActivated, action.modifierFlags.contains(.command) {
+            NSWorkspace.shared.open(url)
+            return .cancel
+        }
+        return .allow
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        if !response.canShowMIMEType { return .download }
+        if let http = response.response as? HTTPURLResponse,
+           let cd = http.value(forHTTPHeaderField: "Content-Disposition"),
+           cd.lowercased().hasPrefix("attachment") {
+            return .download
+        }
+        return .allow
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        webView.reload()
+    }
+}
+
+// MARK: - UI (popups, file uploads, mic, JS dialogs)
+
+extension WebTab: WKUIDelegate {
+    func webView(_ webView: WKWebView,
+                 createWebViewWith configuration: WKWebViewConfiguration,
+                 for action: WKNavigationAction,
+                 windowFeatures: WKWindowFeatures) -> WKWebView? {
+        let url = action.request.url
+        let isBlank = url == nil || url!.absoluteString.isEmpty || url!.absoluteString == "about:blank"
+        let isSizedPopup = windowFeatures.width != nil || windowFeatures.height != nil
+
+        // OAuth (Google / Apple / Microsoft…) and scripted popups get a real child window
+        // that shares this configuration, so window.opener + postMessage keep working.
+        if isBlank || isSizedPopup || AuthHosts.matches(url) {
+            let popup = PopupWindowController(configuration: configuration,
+                                              features: windowFeatures,
+                                              parent: webView.window) { [weak self] closed in
+                self?.popups.removeAll { $0 === closed }
+            }
+            popups.append(popup)
+            return popup.webView
+        }
+
+        guard let url else { return nil }
+        if isSameSite(url, webView.url) {
+            webView.load(action.request)      // target=_blank within the same app → stay here
+        } else {
+            NSWorkspace.shared.open(url)      // external citations/links → default browser
+        }
+        return nil
+    }
+
+    func webView(_ webView: WKWebView,
+                 runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping @MainActor ([URL]?) -> Void) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = parameters.allowsDirectories
+        panel.canChooseFiles = true
+        panel.prompt = "Upload"
+        if let window = webView.window {
+            panel.beginSheetModal(for: window) { r in
+                MainActor.assumeIsolated { completionHandler(r == .OK ? panel.urls : nil) }
+            }
+        } else {
+            completionHandler(panel.runModal() == .OK ? panel.urls : nil)
+        }
+    }
+
+    // Microphone / camera for voice modes. macOS still shows its own one-time TCC prompt.
+    func webView(_ webView: WKWebView,
+                 decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
+                 initiatedBy frame: WKFrameInfo,
+                 type: WKMediaCaptureType) async -> WKPermissionDecision {
+        .grant
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo) async {
+        let alert = NSAlert()
+        alert.messageText = frame.securityOrigin.host
+        alert.informativeText = message
+        alert.runModal()
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        let alert = NSAlert()
+        alert.messageText = frame.securityOrigin.host
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+                 defaultText: String?, initiatedByFrame frame: WKFrameInfo) async -> String? {
+        let alert = NSAlert()
+        alert.messageText = frame.securityOrigin.host
+        alert.informativeText = prompt
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.stringValue = defaultText ?? ""
+        alert.accessoryView = field
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn ? field.stringValue : nil
+    }
+}
+
+// MARK: - Downloads → ~/Downloads
+
+extension WebTab: WKDownloadDelegate {
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
+                  suggestedFilename: String) async -> URL? {
+        let url = uniqueDownloadURL(for: suggestedFilename)
+        downloadDestinations[ObjectIdentifier(download)] = url
+        return url
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let url = downloadDestinations.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        // Bounce the Downloads stack in the Dock, like Safari.
+        DistributedNotificationCenter.default().post(name: .init("com.apple.DownloadFileFinished"),
+                                                     object: url.path)
+        model?.showToast("Downloaded \(url.lastPathComponent)")
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        downloadDestinations.removeValue(forKey: ObjectIdentifier(download))
+        model?.showToast("Download failed")
+    }
+}
+
+enum AuthHosts {
+    private static let suffixes = [
+        "accounts.google.com", "appleid.apple.com", "idmsa.apple.com",
+        "login.microsoftonline.com", "login.live.com", "auth.openai.com",
+        "auth0.openai.com", "github.com", "x.com", "twitter.com", "accounts.x.ai",
+        "discord.com", "auth.grok.com",
+    ]
+
+    static func matches(_ url: URL?) -> Bool {
+        guard let host = url?.host?.lowercased() else { return false }
+        return suffixes.contains { host == $0 || host.hasSuffix("." + $0) }
+    }
+}
