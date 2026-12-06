@@ -20,6 +20,7 @@ final class BrowserModel: ObservableObject {
         static let selected = "selectedSite"
         static let collapsed = "sidebarCollapsed"
         static let treatment = "highlightTreatment"
+        static let migratedAIStudio = "migrated.aistudio.v1"
     }
 
     @Published var sites: [AISite] { didSet { saveSites() } }
@@ -52,9 +53,22 @@ final class BrowserModel: ObservableObject {
                 saved[i].url = newURL
                 migrated = true
             }
+            if !d.bool(forKey: Key.migratedAIStudio) {
+                if let aiStudio = AISite.defaults.first(where: { $0.id == UUID(uuidString: "A1B20000-0000-0000-0000-000000000005")! }),
+                   !saved.contains(where: { $0.id == aiStudio.id || $0.host.lowercased() == "aistudio.google.com" }) {
+                    if let idx = saved.firstIndex(where: { $0.id == antigravityID }) {
+                        saved.insert(aiStudio, at: idx + 1)
+                    } else {
+                        saved.append(aiStudio)
+                    }
+                    migrated = true
+                }
+                d.set(true, forKey: Key.migratedAIStudio)
+            }
             sites = saved
         } else {
             sites = AISite.defaults
+            d.set(true, forKey: Key.migratedAIStudio)
         }
         sidebarCollapsed = d.bool(forKey: Key.collapsed)
         treatment = HighlightTreatment(rawValue: d.string(forKey: Key.treatment) ?? "") ?? .rim

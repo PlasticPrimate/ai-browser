@@ -12,7 +12,7 @@ enum Theme {
     static let textDim = Color.white.opacity(0.45)
 
     // Geometry
-    static let railWidth: CGFloat = 60
+    static let railWidth: CGFloat = 98
     static let cardRadius: CGFloat = 12
     static let cardInset: CGFloat = 8
     static let tile: CGFloat = 38

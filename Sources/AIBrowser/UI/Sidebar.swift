@@ -3,7 +3,7 @@ import SwiftUI
 struct Sidebar: View {
     @EnvironmentObject private var model: BrowserModel
     @Namespace private var ns
-    var topInset: CGFloat = 46   // clears the traffic lights
+    var topInset: CGFloat = 56   // clears Safari-aligned unified traffic lights (y=19..33)
 
     var body: some View {
         VStack(spacing: 8) {

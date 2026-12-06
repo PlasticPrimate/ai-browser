@@ -64,7 +64,7 @@ struct RootView: View {
             .onHover { h in if h { withAnimation(Theme.spring) { peeking = true } } }
 
         if peeking {
-            Sidebar(topInset: 40)
+            Sidebar(topInset: 50)
                 .background(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(.ultraThinMaterial)
@@ -84,6 +84,10 @@ struct RootView: View {
         model.window = window
         window.backgroundColor = Theme.frameNS
         window.isMovableByWindowBackground = true
+        if window.toolbar == nil {
+            window.toolbar = NSToolbar(identifier: "main")
+        }
+        window.toolbarStyle = .unified
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.appearance = NSAppearance(named: .darkAqua)
