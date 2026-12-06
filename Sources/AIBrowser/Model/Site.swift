@@ -1,10 +1,14 @@
 import SwiftUI
 
+enum AIActivityState: Equatable {
+    case idle
+    case working
+    case done
+}
+
 enum Accent: Codable, Hashable {
     case solid(String)   // hex
     case iridescent
-
-    var isAnimated: Bool { self == .iridescent }
 
     /// Representative single color, used for glows, tints and shadows.
     var primary: Color {
@@ -14,25 +18,43 @@ enum Accent: Codable, Hashable {
         }
     }
 
-    /// Flat fill (Soft Tile, indicator pill).
-    func fill(phase: Double) -> AnyShapeStyle {
-        switch self {
-        case .solid: AnyShapeStyle(primary)
-        case .iridescent:
-            AnyShapeStyle(AngularGradient(colors: Theme.iridescent, center: .center, angle: .degrees(phase)))
-        }
-    }
-
-    /// Luminous border: bright/dim alternating sweep gives a lit-edge feel.
-    func rim(phase: Double) -> AnyShapeStyle {
+    /// Fill (Soft Tile, Ambient Glow, LoadBar): animates with a rotating sheen while working.
+    func fill(phase: Double, animated: Bool = false) -> AnyShapeStyle {
         switch self {
         case .solid:
             let c = primary
+            if animated {
+                return AnyShapeStyle(AngularGradient(
+                    colors: [c.opacity(0.72), c, .white.opacity(0.95), c, c.opacity(0.68), c.opacity(0.72)],
+                    center: .center, angle: .degrees(phase)))
+            }
+            return AnyShapeStyle(c)
+        case .iridescent:
             return AnyShapeStyle(AngularGradient(
-                colors: [c, c.opacity(0.35), c.opacity(0.9), c.opacity(0.3), c],
+                colors: Theme.iridescent,
+                center: .center,
+                angle: .degrees(animated ? phase : -35)))
+        }
+    }
+
+    /// Luminous border: calm lit edge at rest, rotating comet sweep across ALL colors while working.
+    func rim(phase: Double, animated: Bool = false) -> AnyShapeStyle {
+        switch self {
+        case .solid:
+            let c = primary
+            if animated {
+                return AnyShapeStyle(AngularGradient(
+                    colors: [c.opacity(0.22), c.opacity(0.45), c, .white.opacity(0.95), c, c.opacity(0.32), c.opacity(0.22)],
+                    center: .center, angle: .degrees(phase)))
+            }
+            return AnyShapeStyle(AngularGradient(
+                colors: [c, c.opacity(0.38), c.opacity(0.88), c.opacity(0.32), c],
                 center: .center, angle: .degrees(-35)))
         case .iridescent:
-            return AnyShapeStyle(AngularGradient(colors: Theme.iridescent, center: .center, angle: .degrees(phase)))
+            return AnyShapeStyle(AngularGradient(
+                colors: Theme.iridescent,
+                center: .center,
+                angle: .degrees(animated ? phase : -35)))
         }
     }
 }

@@ -12,7 +12,7 @@ struct RootView: View {
             Theme.frame
 
             if model.treatment == .glow {
-                AmbientWash(accent: accent)
+                AmbientWash(accent: accent, isWorking: model.activeTabIsWorking)
                     .transition(.opacity)
             }
 
@@ -137,16 +137,20 @@ struct Viewport: View {
             }
         }
         .overlay {
-            AccentTimeline(animated: accent.isAnimated && model.treatment == .glow) { phase in
+            let working = model.activeTabIsWorking
+            AccentTimeline(animated: working) { phase in
                 ZStack {
                     shape.strokeBorder(Theme.hairline, lineWidth: 1)
-                    shape.strokeBorder(model.treatment == .glow ? accent.rim(phase: phase) : AnyShapeStyle(accent.primary),
+                    shape.strokeBorder(working || model.treatment == .glow
+                                       ? accent.rim(phase: phase, animated: working)
+                                       : AnyShapeStyle(accent.primary),
                                        lineWidth: 1)
-                        .opacity(model.treatment == .glow ? 0.45 : 0.14)
+                        .opacity(working ? 0.55 : (model.treatment == .glow ? 0.42 : 0.14))
                 }
             }
             .allowsHitTesting(false)
             .animation(Theme.spring, value: accent)
+            .animation(Theme.snappy, value: working)
         }
     }
 }
@@ -157,9 +161,9 @@ struct LoadBar: View {
 
     var body: some View {
         GeometryReader { geo in
-            AccentTimeline(animated: accent.isAnimated && tab.isLoading) { phase in
+            AccentTimeline(animated: tab.isLoading) { phase in
                 Capsule()
-                    .fill(accent.fill(phase: phase))
+                    .fill(accent.fill(phase: phase, animated: tab.isLoading))
                     .frame(width: geo.size.width * max(0.04, tab.progress), height: 2)
                     .shadow(color: accent.primary.opacity(0.8), radius: 3)
             }
@@ -176,11 +180,12 @@ struct LoadBar: View {
 /// Ambient Glow treatment: faint accent wash bleeding from the rail into the frame.
 struct AmbientWash: View {
     let accent: Accent
+    let isWorking: Bool
 
     var body: some View {
-        AccentTimeline(animated: accent.isAnimated) { phase in
+        AccentTimeline(animated: isWorking) { phase in
             Rectangle()
-                .fill(accent.fill(phase: phase))
+                .fill(accent.fill(phase: phase, animated: isWorking))
                 .mask(LinearGradient(colors: [.white.opacity(0.10), .clear],
                                      startPoint: .leading, endPoint: UnitPoint(x: 0.35, y: 0.5)))
         }

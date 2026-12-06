@@ -37,10 +37,12 @@ final class BrowserModel: ObservableObject {
     }
     @Published var sheet: SheetRoute?
     @Published var toast: String?
+    @Published private(set) var tabActivity: [UUID: AIActivityState] = [:]
 
     /// Live web views, created lazily on first visit and kept alive forever after,
     /// so a streaming answer keeps going while you're on another tab.
     private var tabs: [UUID: WebTab] = [:]
+    private var doneClearTasks: [UUID: Task<Void, Never>] = [:]
     weak var window: NSWindow?
     var checkForUpdates: (() -> Void)?
 
@@ -99,9 +101,48 @@ final class BrowserModel: ObservableObject {
         return t
     }
 
+    func activity(for site: AISite) -> AIActivityState {
+        tabActivity[site.id] ?? .idle
+    }
+
+    var activeTabIsWorking: Bool {
+        selectedSite.map { activity(for: $0) == .working } ?? false
+    }
+
+    func setActivity(_ state: AIActivityState, for siteID: UUID) {
+        guard tabActivity[siteID] != state else { return }
+        doneClearTasks[siteID]?.cancel()
+        doneClearTasks[siteID] = nil
+
+        withAnimation(Theme.snappy) {
+            tabActivity[siteID] = state
+        }
+
+        // If a result finished while the user is already viewing this tab, show the checkmark
+        // briefly then clear cleanly. Background tabs keep their checkmark until clicked.
+        if state == .done && selectedID == siteID {
+            scheduleClearDone(for: siteID, after: 3.5)
+        }
+    }
+
+    private func scheduleClearDone(for siteID: UUID, after seconds: Double) {
+        doneClearTasks[siteID]?.cancel()
+        doneClearTasks[siteID] = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled, let self, self.tabActivity[siteID] == .done else { return }
+            withAnimation(Theme.snappy) {
+                self.tabActivity[siteID] = .idle
+            }
+            self.tabs[siteID]?.clearDoneIfNeeded()
+        }
+    }
+
     func select(_ site: AISite) {
         guard site.id != selectedID else { return }
         withAnimation(Theme.spring) { selectedID = site.id }
+        if tabActivity[site.id] == .done {
+            scheduleClearDone(for: site.id, after: 1.8)
+        }
     }
 
     func select(index: Int) {
@@ -148,6 +189,8 @@ final class BrowserModel: ObservableObject {
     func remove(_ site: AISite) {
         guard let i = sites.firstIndex(where: { $0.id == site.id }) else { return }
         tabs.removeValue(forKey: site.id)?.teardown()
+        doneClearTasks.removeValue(forKey: site.id)?.cancel()
+        tabActivity.removeValue(forKey: site.id)
         withAnimation(Theme.spring) {
             sites.remove(at: i)
             if selectedID == site.id {

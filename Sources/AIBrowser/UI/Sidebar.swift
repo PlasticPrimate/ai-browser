@@ -10,6 +10,7 @@ struct Sidebar: View {
                 RailIcon(site: site,
                          index: index,
                          isActive: site.id == model.selectedID,
+                         activity: model.activity(for: site),
                          treatment: model.treatment)
             }
 
@@ -30,7 +31,7 @@ struct Sidebar: View {
         .frame(maxHeight: .infinity)
         .overlay(alignment: .trailing) {
             if model.treatment == .glow, let accent = model.selectedSite?.accent {
-                EdgeTint(accent: accent)
+                EdgeTint(accent: accent, isWorking: model.activeTabIsWorking)
             }
         }
     }
@@ -42,14 +43,18 @@ struct RailIcon: View {
     let site: AISite
     let index: Int
     let isActive: Bool
+    let activity: AIActivityState
     let treatment: HighlightTreatment
 
     @EnvironmentObject private var model: BrowserModel
     @ViewState private var hovering = false
 
+    private var isWorking: Bool { activity == .working }
+    private var isDone: Bool { activity == .done }
+
     var body: some View {
         Button { model.select(site) } label: {
-            AccentTimeline(animated: isActive && site.accent.isAnimated) { phase in
+            AccentTimeline(animated: isWorking) { phase in
                 tile(phase: phase)
                     .frame(maxWidth: .infinity)
             }
@@ -74,56 +79,74 @@ struct RailIcon: View {
     private func tile(phase: Double) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
         let accent = site.accent
+        // Lit when selected OR working in the background (dimmed when unselected).
+        let isLit = isActive || isWorking
+        let intensity: Double = isActive ? 1.0 : 0.46
 
         ZStack {
             switch treatment {
             case .rim:
-                if isActive {
-                    shape.fill(Theme.card.opacity(0.92))
-                        .overlay(shape.fill(accent.primary.opacity(0.14)))
-                        .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.09), .clear],
+                if isLit {
+                    shape.fill(Theme.card.opacity(isActive ? 0.92 : 0.65))
+                        .overlay(shape.fill(accent.primary.opacity(0.14 * intensity)))
+                        .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.09 * intensity), .clear],
                                                            startPoint: .top, endPoint: .center)))
-                    shape.strokeBorder(accent.rim(phase: phase), lineWidth: 1.5)
-                        .shadow(color: accent.primary.opacity(0.48), radius: 8)
+                    shape.strokeBorder(accent.rim(phase: phase, animated: isWorking),
+                                       lineWidth: isActive ? 1.5 : 1.25)
+                        .opacity(intensity)
+                        .shadow(color: accent.primary.opacity(0.48 * intensity), radius: isActive ? 8 : 5)
                 } else {
                     shape.fill(hovering ? Theme.hover : .clear)
-                        .overlay(shape.strokeBorder(hovering ? Theme.hairline : .clear, lineWidth: 1))
+                        .overlay(shape.strokeBorder(isDone ? accent.primary.opacity(0.26) : (hovering ? Theme.hairline : .clear),
+                                                    lineWidth: 1))
                 }
 
             case .glow:
-                if isActive {
+                if isLit {
                     Capsule()
-                        .fill(accent.fill(phase: phase))
+                        .fill(accent.fill(phase: phase, animated: isWorking))
                         .frame(width: 46, height: 32)
                         .blur(radius: 15)
-                        .opacity(0.72)
-                    shape.fill(Color.white.opacity(0.06))
-                        .overlay(shape.strokeBorder(accent.rim(phase: phase), lineWidth: 0.9).opacity(0.55))
+                        .opacity(0.72 * intensity)
+                    shape.fill(Color.white.opacity(0.06 * intensity))
+                        .overlay(shape.strokeBorder(accent.rim(phase: phase, animated: isWorking), lineWidth: 0.9)
+                            .opacity(0.55 * intensity))
                 } else {
                     shape.fill(hovering ? Theme.hover : .clear)
+                        .overlay(shape.strokeBorder(isDone ? accent.primary.opacity(0.24) : .clear, lineWidth: 1))
                 }
 
             case .tile:
-                if isActive {
-                    shape.fill(accent.fill(phase: phase))
+                if isLit {
+                    shape.fill(accent.fill(phase: phase, animated: isWorking))
                         .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.24), .clear],
                                                            startPoint: .top, endPoint: .center)))
                         .overlay(shape.strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75))
-                        .shadow(color: accent.primary.opacity(0.38), radius: 9, y: 2)
+                        .opacity(isActive ? 1.0 : 0.42)
+                        .shadow(color: accent.primary.opacity(0.38 * intensity), radius: isActive ? 9 : 5, y: 2)
                 } else {
                     shape.fill(hovering ? Theme.hover : .clear)
+                        .overlay(shape.strokeBorder(isDone ? accent.primary.opacity(0.24) : .clear, lineWidth: 1))
                 }
             }
 
             FaviconView(site: site)
-                .opacity(isActive ? 1 : (hovering ? 0.92 : 0.62))
-                .saturation(isActive || hovering ? 1 : 0.25)
+                .opacity(isActive ? 1 : (isWorking || isDone ? 0.86 : (hovering ? 0.92 : 0.62)))
+                .saturation(isActive || isWorking || isDone || hovering ? 1 : 0.25)
                 .shadow(color: .black.opacity(isActive ? 0.32 : 0), radius: 2, y: 1)
         }
         .frame(width: Theme.tileWidth, height: Theme.tileHeight)
+        .overlay(alignment: .topTrailing) {
+            if isDone {
+                DoneBadge(accent: accent)
+                    .offset(x: 4, y: -4)
+                    .transition(.scale(scale: 0.5).combined(with: .opacity))
+            }
+        }
         .scaleEffect(hovering && !isActive ? 1.05 : 1)
         .animation(Theme.spring, value: isActive)
         .animation(Theme.snappy, value: hovering)
+        .animation(Theme.snappy, value: activity)
     }
 }
 
@@ -165,20 +188,42 @@ struct RailUtilityButton: View {
     }
 }
 
-/// Ambient Glow: a soft vertical tint along the rail's inner edge.
-struct EdgeTint: View {
+/// Small completion checkmark badge shown when an AI finishes a response.
+struct DoneBadge: View {
     let accent: Accent
 
     var body: some View {
-        AccentTimeline(animated: accent.isAnimated) { phase in
+        ZStack {
+            Circle()
+                .fill(Theme.frame)
+                .frame(width: 16, height: 16)
+            Circle()
+                .fill(accent.fill(phase: 0, animated: false))
+                .frame(width: 12, height: 12)
+            Image(systemName: "checkmark")
+                .font(.system(size: 7.5, weight: .bold))
+                .foregroundStyle(Color.black.opacity(0.85))
+        }
+        .shadow(color: .black.opacity(0.45), radius: 3, y: 1)
+        .allowsHitTesting(false)
+    }
+}
+
+/// Ambient Glow: a soft vertical tint along the rail's inner edge.
+struct EdgeTint: View {
+    let accent: Accent
+    let isWorking: Bool
+
+    var body: some View {
+        AccentTimeline(animated: isWorking) { phase in
             ZStack(alignment: .trailing) {
                 Rectangle()
-                    .fill(accent.fill(phase: phase))
+                    .fill(accent.fill(phase: phase, animated: isWorking))
                     .frame(width: 18)
                     .blur(radius: 14)
                     .opacity(0.22)
                 Rectangle()
-                    .fill(accent.fill(phase: phase))
+                    .fill(accent.fill(phase: phase, animated: isWorking))
                     .frame(width: 1)
                     .opacity(0.35)
             }

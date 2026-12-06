@@ -95,24 +95,24 @@ struct SiteEditor: View {
 
     private var previewTile: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
-        return AccentTimeline(animated: accent.isAnimated) { phase in
+        return AccentTimeline(animated: true) { phase in
             ZStack {
                 switch model.treatment {
                 case .rim:
                     shape.fill(Theme.card.opacity(0.92))
                         .overlay(shape.fill(accent.primary.opacity(0.14)))
-                    shape.strokeBorder(accent.rim(phase: phase), lineWidth: 1.5)
+                    shape.strokeBorder(accent.rim(phase: phase, animated: true), lineWidth: 1.5)
                         .shadow(color: accent.primary.opacity(0.45), radius: 7)
                 case .glow:
                     Capsule()
-                        .fill(accent.fill(phase: phase))
+                        .fill(accent.fill(phase: phase, animated: true))
                         .frame(width: 46, height: 32)
                         .blur(radius: 15)
                         .opacity(0.72)
                     shape.fill(Color.white.opacity(0.06))
-                        .overlay(shape.strokeBorder(accent.rim(phase: phase), lineWidth: 0.9).opacity(0.55))
+                        .overlay(shape.strokeBorder(accent.rim(phase: phase, animated: true), lineWidth: 0.9).opacity(0.55))
                 case .tile:
-                    shape.fill(accent.fill(phase: phase))
+                    shape.fill(accent.fill(phase: phase, animated: true))
                         .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.24), .clear],
                                                            startPoint: .top, endPoint: .center)))
                         .overlay(shape.strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75))

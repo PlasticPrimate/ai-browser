@@ -63,16 +63,17 @@ extension Color {
     }
 }
 
-/// Drives a continuously rotating phase (degrees) only when needed.
+/// Drives a continuously rotating phase (degrees) only when an AI is actively working.
 struct AccentTimeline<Content: View>: View {
     let animated: Bool
     @ViewBuilder let content: (Double) -> Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if animated {
+        if animated && !reduceMotion {
             TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
                 let t = ctx.date.timeIntervalSinceReferenceDate
-                content(t.truncatingRemainder(dividingBy: 5) / 5 * 360)
+                content(t.truncatingRemainder(dividingBy: 2.6) / 2.6 * 360)
             }
         } else {
             content(0)

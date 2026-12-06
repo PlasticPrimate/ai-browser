@@ -20,6 +20,11 @@ final class WebTab: NSObject, ObservableObject {
     private var popups: [PopupWindowController] = []
     private var downloadDestinations: [ObjectIdentifier: URL] = [:]
 
+    private(set) var activity: AIActivityState = .idle
+    private var workStartedAt: Date?
+    private var lastNavigationAt = Date.distantPast
+    private var settleTask: Task<Void, Never>?
+
     static func makeConfiguration() -> WKWebViewConfiguration {
         let c = WKWebViewConfiguration()
         c.websiteDataStore = .default()                      // persistent cookies / logins
@@ -35,10 +40,17 @@ final class WebTab: NSObject, ObservableObject {
     init(site: AISite, model: BrowserModel) {
         siteID = site.id
         self.model = model
-        let dropWV = DropFriendlyWebView(frame: .zero, configuration: Self.makeConfiguration())
+        let config = Self.makeConfiguration()
+        let script = WKUserScript(source: ActivityMonitor.userScriptSource,
+                                  injectionTime: .atDocumentStart,
+                                  forMainFrameOnly: true)
+        config.userContentController.addUserScript(script)
+        let dropWV = DropFriendlyWebView(frame: .zero, configuration: config)
         dropWV.onToast = { [weak model] msg in model?.showToast(msg) }
         webView = dropWV
         super.init()
+
+        config.userContentController.add(WeakScriptMessageHandler(self), name: ActivityMonitor.handlerName)
 
         webView.customUserAgent = Self.safariUserAgent
         webView.allowsBackForwardNavigationGestures = true
@@ -68,7 +80,43 @@ final class WebTab: NSObject, ObservableObject {
         webView.load(URLRequest(url: site.url))
     }
 
+    func clearDoneIfNeeded() {
+        if activity == .done { activity = .idle }
+    }
+
+    private func transitionActivity(_ next: AIActivityState) {
+        guard activity != next else { return }
+        activity = next
+        model?.setActivity(next, for: siteID)
+    }
+
+    private func handleActivitySignal(working: Bool) {
+        // Ignore transient signals during initial page load.
+        if Date().timeIntervalSince(lastNavigationAt) < 1.8 && isLoading { return }
+
+        if working {
+            settleTask?.cancel()
+            settleTask = nil
+            if activity != .working {
+                workStartedAt = Date()
+                transitionActivity(.working)
+            }
+        } else if activity == .working {
+            settleTask?.cancel()
+            settleTask = Task { @MainActor [weak self] in
+                // Brief settle window so tool-call / thinking pauses don't flicker done.
+                try? await Task.sleep(for: .seconds(0.9))
+                guard !Task.isCancelled, let self, self.activity == .working else { return }
+                let elapsed = Date().timeIntervalSince(self.workStartedAt ?? Date())
+                self.workStartedAt = nil
+                self.transitionActivity(elapsed >= 1.0 ? .done : .idle)
+            }
+        }
+    }
+
     func teardown() {
+        settleTask?.cancel()
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: ActivityMonitor.handlerName)
         observations.removeAll()
         webView.stopLoading()
         webView.navigationDelegate = nil
@@ -169,8 +217,25 @@ extension WebTab: WKNavigationDelegate {
         download.delegate = self
     }
 
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        lastNavigationAt = Date()
+        settleTask?.cancel()
+        settleTask = nil
+        workStartedAt = nil
+        transitionActivity(.idle)
+    }
+
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         webView.reload()
+    }
+}
+
+extension WebTab: WKScriptMessageHandler {
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == ActivityMonitor.handlerName,
+              let body = message.body as? [String: Any],
+              let working = body["working"] as? Bool else { return }
+        handleActivitySignal(working: working)
     }
 }
 
