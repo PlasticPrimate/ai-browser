@@ -67,10 +67,13 @@ struct RailIcon: View {
                 AccentTimeline(animated: isWorking) { phase in
                     tileBackground(phase: phase)
                 }
+                .animation(.easeOut(duration: 0.14), value: tileState)
+
+                // Keep icon crisp with zero lingering filter/shadow holdover after the tile fill leaves.
                 FaviconView(site: site)
-                    .opacity(isActive ? 1 : (isWorking || isDone ? 0.86 : (hovering ? 0.92 : (isSuspendedSelected ? 0.48 : 0.62))))
-                    .saturation(isActive || isWorking || isDone || hovering ? 1 : 0.25)
-                    .shadow(color: .black.opacity(isActive ? 0.32 : 0), radius: 2, y: 1)
+                    .opacity(isActive ? 1 : (isWorking || isDone ? 0.88 : (hovering ? 0.92 : (isSuspendedSelected ? 0.45 : 0.68))))
+                    .saturation(isActive || isWorking || isDone || hovering ? 1 : 0.35)
+                    .transaction { $0.animation = nil }
             }
             .frame(width: Theme.tileWidth, height: Theme.tileHeight)
             .overlay(alignment: .topTrailing) {
@@ -80,8 +83,8 @@ struct RailIcon: View {
                         .transition(.scale(scale: 0.5).combined(with: .opacity))
                 }
             }
-            .scaleEffect(hovering && !isActive ? 1.05 : 1)
-            .animation(.easeOut(duration: 0.16), value: tileState)
+            .scaleEffect(hovering && !isActive ? 1.04 : 1)
+            .animation(.easeOut(duration: 0.14), value: hovering)
             .frame(width: Theme.railWidth, height: Theme.tileHeight)
             .contentShape(Rectangle())
         }
@@ -182,7 +185,8 @@ struct RailIcon: View {
                     .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.24), .clear],
                                                        startPoint: .top, endPoint: .center)))
                     .overlay(shape.strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75))
-                    .shadow(color: accent.primary.opacity(0.38 * intensity), radius: isActive ? 9 : 5, y: 2)
+                    .compositingGroup()
+                    .shadow(color: accent.primary.opacity(0.38), radius: 8, y: 2)
                     .opacity(isActive ? 1.0 : (isWorking ? 0.42 : 0.0))
             }
         }
