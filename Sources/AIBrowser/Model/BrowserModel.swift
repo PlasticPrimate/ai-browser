@@ -171,28 +171,6 @@ final class BrowserModel: ObservableObject {
         withAnimation(Theme.spring) { sidebarCollapsed.toggle() }
     }
 
-    func copyActivitySnapshot() {
-        guard let site = selectedSite, let wv = activeTab?.webView else { return }
-        wv.callAsyncJavaScript(ActivitySnapshot.captureAsyncJS, arguments: [:], in: nil, in: .page) { [weak self] result in
-            Task { @MainActor in
-                guard let self else { return }
-                switch result {
-                case .success(let value):
-                    if let json = value as? String {
-                        let pb = NSPasteboard.general
-                        pb.clearContents()
-                        pb.setString(json, forType: .string)
-                        self.showToast("Copied \(site.name) snapshot to clipboard")
-                    } else {
-                        self.showToast("Snapshot returned empty data")
-                    }
-                case .failure(let error):
-                    self.showToast("Snapshot failed: \(error.localizedDescription)")
-                }
-            }
-        }
-    }
-
     // MARK: Editing
 
     func add(name: String, url: URL, accent: Accent) {

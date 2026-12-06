@@ -43,18 +43,13 @@ final class WebTab: NSObject, ObservableObject {
         siteID = site.id
         self.model = model
         let config = Self.makeConfiguration()
-        // Passive privacy-safe snapshot recorder across all frames (captures Antigravity iframe too).
-        config.userContentController.addUserScript(
-            WKUserScript(source: ActivitySnapshot.passiveRecorderJS,
-                         injectionTime: .atDocumentStart,
-                         forMainFrameOnly: false)
-        )
         let enableVerifiedMonitor = VerifiedActivityDetector.supportsHost(site.url.host)
         if enableVerifiedMonitor {
+            let mainFrameOnly = !VerifiedActivityDetector.requiresSubframeInjection(for: site.url.host)
             config.userContentController.addUserScript(
                 WKUserScript(source: VerifiedActivityDetector.userScriptSource,
                              injectionTime: .atDocumentStart,
-                             forMainFrameOnly: true)
+                             forMainFrameOnly: mainFrameOnly)
             )
         }
         let dropWV = DropFriendlyWebView(frame: .zero, configuration: config)
@@ -260,10 +255,9 @@ extension WebTab: WKNavigationDelegate {
 
 extension WebTab: WKScriptMessageHandler {
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        let siteHost = model?.sites.first { $0.id == siteID }?.url.host
         guard message.name == VerifiedActivityDetector.handlerName,
-              message.frameInfo.isMainFrame,
-              Self.matchesSiteHost(message.frameInfo.securityOrigin.host,
-                                   siteHost: model?.sites.first { $0.id == siteID }?.url.host),
+              VerifiedActivityDetector.isAuthorizedFrame(message.frameInfo, forSiteHost: siteHost),
               let body = message.body as? [String: Any],
               let working = body["working"] as? Bool else { return }
         handleActivitySignal(working: working)

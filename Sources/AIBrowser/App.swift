@@ -82,9 +82,6 @@ struct BrowserCommands: Commands {
                 }
             }
             Divider()
-            Button("Copy Activity Snapshot") { model.copyActivitySnapshot() }
-                .keyboardShortcut("d", modifiers: [.command, .shift, .option])
-            Divider()
         }
 
         CommandMenu("AIs") {
