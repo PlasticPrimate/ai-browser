@@ -65,19 +65,19 @@ extension Color {
 }
 
 /// Drives a continuously rotating phase (degrees) only when an AI is actively working.
+/// Uses TimelineView's built-in `paused` flag so view identity stays stable (no flash on toggle).
 struct AccentTimeline<Content: View>: View {
     let animated: Bool
     @ViewBuilder let content: (Double) -> Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if animated && !reduceMotion {
-            TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
-                let t = ctx.date.timeIntervalSinceReferenceDate
-                content(t.truncatingRemainder(dividingBy: 2.6) / 2.6 * 360)
-            }
-        } else {
-            content(0)
+        let active = animated && !reduceMotion
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !active)) { ctx in
+            let phase = active
+                ? ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.6) / 2.6 * 360
+                : 0
+            content(phase)
         }
     }
 }

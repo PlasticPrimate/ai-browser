@@ -50,12 +50,38 @@ struct RailIcon: View {
     private var isWorking: Bool { activity == .working }
     private var isDone: Bool { activity == .done }
 
+    private struct TileState: Equatable {
+        let isActive: Bool
+        let isSuspended: Bool
+        let hovering: Bool
+        let activity: AIActivityState
+    }
+
+    private var tileState: TileState {
+        TileState(isActive: isActive, isSuspended: isSuspendedSelected, hovering: hovering, activity: activity)
+    }
+
     var body: some View {
         Button { model.select(site) } label: {
-            AccentTimeline(animated: isWorking) { phase in
-                tile(phase: phase)
-                    .frame(maxWidth: .infinity)
+            ZStack {
+                AccentTimeline(animated: isWorking) { phase in
+                    tileBackground(phase: phase)
+                }
+                FaviconView(site: site)
+                    .opacity(isActive ? 1 : (isWorking || isDone ? 0.86 : (hovering ? 0.92 : (isSuspendedSelected ? 0.48 : 0.62))))
+                    .saturation(isActive || isWorking || isDone || hovering ? 1 : 0.25)
+                    .shadow(color: .black.opacity(isActive ? 0.32 : 0), radius: 2, y: 1)
             }
+            .frame(width: Theme.tileWidth, height: Theme.tileHeight)
+            .overlay(alignment: .topTrailing) {
+                if isDone {
+                    DoneBadge(accent: site.accent)
+                        .offset(x: 4, y: -4)
+                        .transition(.scale(scale: 0.5).combined(with: .opacity))
+                }
+            }
+            .scaleEffect(hovering && !isActive ? 1.05 : 1)
+            .animation(.easeOut(duration: 0.16), value: tileState)
             .frame(width: Theme.railWidth, height: Theme.tileHeight)
             .contentShape(Rectangle())
         }
@@ -104,7 +130,7 @@ struct RailIcon: View {
     }
 
     @ViewBuilder
-    private func tile(phase: Double) -> some View {
+    private func tileBackground(phase: Double) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.tileRadius, style: .continuous)
         let accent = site.accent
         // Lit when actively selected (not suspended) OR working in the background (dimmed).
@@ -112,7 +138,7 @@ struct RailIcon: View {
         let intensity: Double = isActive ? 1.0 : (isWorking ? 0.46 : 0.0)
 
         ZStack {
-            // Stable unlit hover/suspended base layer (never torn down during state flips)
+            // Stable unlit hover/suspended base layer
             shape
                 .fill(hovering && !isLit ? Theme.hover : .clear)
                 .overlay(
@@ -124,7 +150,7 @@ struct RailIcon: View {
                     )
                 )
 
-            // Stable lit highlight layer driven purely by opacity (eliminates conditional transition desync)
+            // Stable lit highlight layer driven purely by opacity
             switch treatment {
             case .rim:
                 ZStack {
@@ -159,25 +185,7 @@ struct RailIcon: View {
                     .shadow(color: accent.primary.opacity(0.38 * intensity), radius: isActive ? 9 : 5, y: 2)
                     .opacity(isActive ? 1.0 : (isWorking ? 0.42 : 0.0))
             }
-
-            FaviconView(site: site)
-                .opacity(isActive ? 1 : (isWorking || isDone ? 0.86 : (hovering ? 0.92 : (isSuspendedSelected ? 0.48 : 0.62))))
-                .saturation(isActive || isWorking || isDone || hovering ? 1 : 0.25)
-                .shadow(color: .black.opacity(isActive ? 0.32 : 0), radius: 2, y: 1)
         }
-        .frame(width: Theme.tileWidth, height: Theme.tileHeight)
-        .overlay(alignment: .topTrailing) {
-            if isDone {
-                DoneBadge(accent: accent)
-                    .offset(x: 4, y: -4)
-                    .transition(.scale(scale: 0.5).combined(with: .opacity))
-            }
-        }
-        .scaleEffect(hovering && !isActive ? 1.05 : 1)
-        .animation(Theme.snappy, value: isActive)
-        .animation(Theme.snappy, value: isSuspendedSelected)
-        .animation(Theme.snappy, value: hovering)
-        .animation(Theme.snappy, value: activity)
     }
 }
 
