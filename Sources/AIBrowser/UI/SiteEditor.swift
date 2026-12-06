@@ -104,10 +104,10 @@ struct SiteEditor: View {
                     shape.strokeBorder(accent.rim(phase: phase), lineWidth: 1.5)
                         .shadow(color: accent.primary.opacity(0.45), radius: 7)
                 case .glow:
-                    Circle()
+                    Capsule()
                         .fill(accent.fill(phase: phase))
-                        .frame(width: 34, height: 34)
-                        .blur(radius: 14)
+                        .frame(width: 46, height: 32)
+                        .blur(radius: 15)
                         .opacity(0.72)
                     shape.fill(Color.white.opacity(0.06))
                         .overlay(shape.strokeBorder(accent.rim(phase: phase), lineWidth: 0.9).opacity(0.55))
@@ -126,7 +126,7 @@ struct SiteEditor: View {
                         .foregroundStyle(Theme.textPrimary)
                 }
             }
-            .frame(width: Theme.tile, height: Theme.tile)
+            .frame(width: Theme.tileWidth, height: Theme.tileHeight)
         }
     }
 

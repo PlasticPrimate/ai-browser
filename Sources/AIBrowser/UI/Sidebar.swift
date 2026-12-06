@@ -2,7 +2,6 @@ import SwiftUI
 
 struct Sidebar: View {
     @EnvironmentObject private var model: BrowserModel
-    @Namespace private var ns
     var topInset: CGFloat = 44   // clears .unifiedCompact traffic lights (y=13..27)
 
     var body: some View {
@@ -13,13 +12,12 @@ struct Sidebar: View {
                 RailIcon(site: site,
                          index: index,
                          isActive: site.id == model.selectedID,
-                         treatment: model.treatment,
-                         namespace: ns)
+                         treatment: model.treatment)
             }
 
             Capsule()
                 .fill(Theme.hairline)
-                .frame(width: 24, height: 1)
+                .frame(width: 36, height: 1)
                 .padding(.vertical, 2)
 
             AddButton()
@@ -48,7 +46,6 @@ struct RailIcon: View {
     let index: Int
     let isActive: Bool
     let treatment: HighlightTreatment
-    let namespace: Namespace.ID
 
     @EnvironmentObject private var model: BrowserModel
     @ViewState private var hovering = false
@@ -56,20 +53,10 @@ struct RailIcon: View {
     var body: some View {
         Button { model.select(site) } label: {
             AccentTimeline(animated: isActive && site.accent.isAnimated) { phase in
-                ZStack(alignment: .leading) {
-                    if isActive {
-                        Capsule(style: .continuous)
-                            .fill(site.accent.fill(phase: phase))
-                            .frame(width: 3, height: 20)
-                            .shadow(color: site.accent.primary.opacity(0.65), radius: 5)
-                            .matchedGeometryEffect(id: "indicator", in: namespace)
-                            .offset(x: 4)
-                    }
-                    tile(phase: phase)
-                        .frame(maxWidth: .infinity)
-                }
+                tile(phase: phase)
+                    .frame(maxWidth: .infinity)
             }
-            .frame(width: Theme.railWidth, height: Theme.tile)
+            .frame(width: Theme.railWidth, height: Theme.tileHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
@@ -108,10 +95,10 @@ struct RailIcon: View {
 
             case .glow:
                 if isActive {
-                    Circle()
+                    Capsule()
                         .fill(accent.fill(phase: phase))
-                        .frame(width: 34, height: 34)
-                        .blur(radius: 14)
+                        .frame(width: 46, height: 32)
+                        .blur(radius: 15)
                         .opacity(0.72)
                     shape.fill(Color.white.opacity(0.06))
                         .overlay(shape.strokeBorder(accent.rim(phase: phase), lineWidth: 0.9).opacity(0.55))
@@ -136,7 +123,7 @@ struct RailIcon: View {
                 .saturation(isActive || hovering ? 1 : 0.25)
                 .shadow(color: .black.opacity(isActive ? 0.32 : 0), radius: 2, y: 1)
         }
-        .frame(width: Theme.tile, height: Theme.tile)
+        .frame(width: Theme.tileWidth, height: Theme.tileHeight)
         .scaleEffect(hovering && !isActive ? 1.05 : 1)
         .animation(Theme.spring, value: isActive)
         .animation(Theme.snappy, value: hovering)
@@ -170,7 +157,7 @@ struct AddButton: View {
                     .foregroundStyle(Color.white.opacity(hovering ? 0.85 : 0.42))
                     .rotationEffect(.degrees(hovering ? 90 : 0))
             }
-            .frame(width: 34, height: 34)
+            .frame(width: Theme.tileWidth, height: 36)
             .frame(width: Theme.railWidth, height: 38)
             .contentShape(Rectangle())
         }

@@ -16,9 +16,10 @@ enum Theme {
     static let railWidth: CGFloat = 84
     static let cardRadius: CGFloat = 12
     static let cardInset: CGFloat = 8
-    static let tile: CGFloat = 44
+    static let tileWidth: CGFloat = 60
+    static let tileHeight: CGFloat = 46
     static let tileRadius: CGFloat = 12
-    static let favicon: CGFloat = 22
+    static let favicon: CGFloat = 26
 
     // Motion
     static let spring = Animation.spring(response: 0.34, dampingFraction: 0.72)
