@@ -56,6 +56,7 @@ Right-click a rail icon to edit its color, reload it, or remove it.
 
 - The Command Line Tools ship without SwiftUI's macro plugin, so the code uses `@ViewState` (an alias for `SwiftUI.State`) instead of `@State`.
 - Sparkle 2.10.1 is downloaded into `Vendor/` by `scripts/fetch_sparkle.sh` and linked directly, without SwiftPM.
-- The build uses an ad-hoc signature, so macOS may ask for microphone permission again after each rebuild.
+- **Code signing (temporary local cert → planned Apple Developer ID):** Builds currently sign with a persistent self-signed certificate (`AI Browser Local Signer`, stored outside the repo in `~/.config/ai-browser/codesign.keychain-db`, with backup `.p12` + `.pass` alongside the Sparkle Ed25519 key). Because every build shares the same certificate identity, macOS remembers Keychain ("Always Allow") and mic/camera permissions across updates. The public half is at `Resources/AI-Browser-Local-Signer.cer`.
+- **Upgrading to an Apple Developer ID later:** Once you enroll in the Apple Developer Program and install a `Developer ID Application` certificate in Keychain, `scripts/build.sh` automatically detects and switches to it (with Hardened Runtime + timestamp), or you can pass `CODESIGN_IDENTITY="Developer ID Application: ..."`. Add `xcrun notarytool submit` in `scripts/release.sh` at that point to remove the first-run Gatekeeper warning too.
 - Links to other sites open in your default browser, and ⌘-click always does.
 - Sign-in popups (Google, Apple, Microsoft, X) open in a small child window.
