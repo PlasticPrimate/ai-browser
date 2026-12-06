@@ -16,7 +16,9 @@ final class PopupWindowController: NSObject, WKUIDelegate, NSWindowDelegate {
         self.onClose = onClose
         webView = WKWebView(frame: .zero, configuration: configuration)
         webView.customUserAgent = WebTab.safariUserAgent
+        #if DEBUG
         webView.isInspectable = true
+        #endif
 
         let w = CGFloat(features.width?.doubleValue ?? 520)
         let h = CGFloat(features.height?.doubleValue ?? 700)

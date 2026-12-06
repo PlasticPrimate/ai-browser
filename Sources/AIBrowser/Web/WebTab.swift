@@ -41,7 +41,9 @@ final class WebTab: NSObject, ObservableObject {
         webView.customUserAgent = Self.safariUserAgent
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsMagnification = true
+        #if DEBUG
         webView.isInspectable = true
+        #endif
         webView.underPageBackgroundColor = Theme.frameNS
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -75,14 +77,31 @@ final class WebTab: NSObject, ObservableObject {
 
     // MARK: Helpers
 
+    private static let sharedSuffixes: Set<String> = [
+        "co.uk", "org.uk", "ac.uk", "com.au", "co.jp", "co.nz", "com.br",
+        "github.io", "pages.dev", "vercel.app", "netlify.app", "web.app", "appspot.com",
+    ]
+
     private static func registrableDomain(_ host: String?) -> String? {
-        guard let parts = host?.lowercased().split(separator: "."), parts.count >= 2 else { return host }
-        return parts.suffix(2).joined(separator: ".")
+        guard let parts = host?.lowercased().split(separator: "."), parts.count >= 2 else { return host?.lowercased() }
+        let last2 = parts.suffix(2).joined(separator: ".")
+        if sharedSuffixes.contains(last2), parts.count >= 3 {
+            return parts.suffix(3).joined(separator: ".")
+        }
+        return last2
     }
 
     private func isSameSite(_ a: URL?, _ b: URL?) -> Bool {
         guard let x = Self.registrableDomain(a?.host), let y = Self.registrableDomain(b?.host) else { return false }
         return x == y
+    }
+
+    /// True if `originHost` is the configured site host (ignoring leading "www.") or a subdomain of it.
+    private static func matchesSiteHost(_ originHost: String, siteHost: String?) -> Bool {
+        guard var base = siteHost?.lowercased(), !base.isEmpty else { return false }
+        if base.hasPrefix("www.") { base.removeFirst(4) }
+        let host = originHost.lowercased()
+        return host == base || host.hasSuffix("." + base)
     }
 
     private func uniqueDownloadURL(for filename: String) -> URL {
@@ -106,9 +125,20 @@ extension WebTab: WKNavigationDelegate {
         if action.shouldPerformDownload { return .download }
         guard let url = action.request.url, let scheme = url.scheme?.lowercased() else { return .allow }
 
-        // mailto:, tel:, app deep links → hand to the system.
-        if !["http", "https", "about", "blob", "data", "file", "javascript"].contains(scheme) {
-            NSWorkspace.shared.open(url)
+        // Block web-initiated file:// navigations.
+        if scheme == "file" { return .cancel }
+
+        // mailto:, tel:, app deep links → ask before handing off to an external app.
+        if !["http", "https", "about", "blob", "data", "javascript"].contains(scheme) {
+            let alert = NSAlert()
+            alert.messageText = "Open external app?"
+            let source = webView.url?.host ?? "This page"
+            alert.informativeText = "\(source) wants to open a “\(scheme):” link.\n\n\(url.absoluteString.prefix(160))"
+            alert.addButton(withTitle: "Open")
+            alert.addButton(withTitle: "Cancel")
+            if alert.runModal() == .alertFirstButtonReturn {
+                NSWorkspace.shared.open(url)
+            }
             return .cancel
         }
         // ⌘-click a link → open in the default browser.
@@ -198,9 +228,8 @@ extension WebTab: WKUIDelegate {
                  decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
                  initiatedBy frame: WKFrameInfo,
                  type: WKMediaCaptureType) async -> WKPermissionDecision {
-        let siteURL = model?.sites.first { $0.id == siteID }?.url
-        if let originDomain = Self.registrableDomain(origin.host),
-           originDomain == Self.registrableDomain(siteURL?.host) {
+        let siteHost = model?.sites.first { $0.id == siteID }?.url.host
+        if Self.matchesSiteHost(origin.host, siteHost: siteHost) {
             return .grant
         }
         return .prompt
