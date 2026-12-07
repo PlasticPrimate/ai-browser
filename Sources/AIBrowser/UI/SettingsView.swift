@@ -89,7 +89,7 @@ struct SettingsView: View {
                 }
             }
 
-            Text("Drag rows or use arrows to reorder. Position sets ⌘1–⌘9 shortcuts.")
+            Text("Drag rows to reorder. Position sets ⌘1–⌘9 shortcuts.")
                 .font(.system(size: 11))
                 .foregroundStyle(Color.white.opacity(0.54))
                 .padding(.leading, 2)
@@ -102,12 +102,9 @@ struct SettingsView: View {
                 PinnedAIRow(
                     site: site,
                     index: index,
-                    totalCount: model.sites.count,
                     isLoaded: model.isLoaded(site),
                     activity: model.activity(for: site),
                     isDragging: draggingID == site.id,
-                    onMoveUp: { model.moveSite(id: site.id, by: -1) },
-                    onMoveDown: { model.moveSite(id: site.id, by: 1) },
                     onEdit: { model.sheet = .edit(site) }
                 )
                 .onDrag {
@@ -254,12 +251,9 @@ struct SettingsView: View {
 private struct PinnedAIRow: View {
     let site: AISite
     let index: Int
-    let totalCount: Int
     let isLoaded: Bool
     let activity: AIActivityState
     let isDragging: Bool
-    let onMoveUp: () -> Void
-    let onMoveDown: () -> Void
     let onEdit: () -> Void
 
     @ViewState private var hovered = false
@@ -309,21 +303,6 @@ private struct PinnedAIRow: View {
             }
 
             Spacer(minLength: 8)
-
-            HStack(spacing: 2) {
-                SettingsIconButton(
-                    systemName: "chevron.up",
-                    help: "Move \(site.name) up",
-                    disabled: index == 0,
-                    action: onMoveUp
-                )
-                SettingsIconButton(
-                    systemName: "chevron.down",
-                    help: "Move \(site.name) down",
-                    disabled: index == totalCount - 1,
-                    action: onMoveDown
-                )
-            }
 
             SettingsTextButton(title: "Edit", accessibilityLabel: "Edit \(site.name)", action: onEdit)
 
@@ -418,34 +397,6 @@ private struct MemoryFootprintStrip: View {
 }
 
 // MARK: - Compact Interactive Controls
-
-private struct SettingsIconButton: View {
-    let systemName: String
-    let help: String
-    let disabled: Bool
-    let action: () -> Void
-
-    @ViewState private var hovered = false
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(disabled ? 0.22 : (hovered ? 0.92 : 0.56)))
-                .frame(width: 24, height: 24)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(hovered && !disabled ? Color.white.opacity(0.09) : .clear)
-                )
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(disabled)
-        .help(help)
-        .accessibilityLabel(help)
-        .onHover { hovered = $0 }
-    }
-}
 
 private struct SettingsTextButton: View {
     let title: String

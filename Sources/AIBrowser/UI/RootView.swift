@@ -213,31 +213,78 @@ struct ToastView: View {
 
 struct SuspendedState: View {
     @EnvironmentObject private var model: BrowserModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let site: AISite
+    @ViewState private var hovered = false
 
     var body: some View {
-        VStack(spacing: 14) {
-            FaviconView(site: site, size: 36)
-                .opacity(0.65)
-                .saturation(0.4)
-            VStack(spacing: 4) {
-                Text("\(site.name) is suspended")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Theme.textPrimary)
-                Text("Memory freed. Click to resume where you left off.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.textDim)
-            }
-            Button("Wake \(site.name)") {
+        ZStack {
+            // Subtle off-center atmospheric presence anchored to the resting site's accent.
+            RadialGradient(
+                colors: [
+                    site.accent.primary.opacity(hovered ? 0.085 : 0.045),
+                    site.accent.primary.opacity(hovered ? 0.025 : 0.01),
+                    .clear,
+                ],
+                center: UnitPoint(x: 0.5, y: 0.44),
+                startRadius: 12,
+                endRadius: 340
+            )
+            .allowsHitTesting(false)
+
+            Button {
                 model.wakeTab(for: site)
+            } label: {
+                VStack(spacing: 18) {
+                    let tile = RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    ZStack {
+                        tile
+                            .fill(Color.white.opacity(hovered ? 0.055 : 0.03))
+                            .shadow(color: .black.opacity(0.36), radius: 18, y: 8)
+                        tile
+                            .strokeBorder(
+                                hovered
+                                    ? site.accent.primary.opacity(0.32)
+                                    : Color.white.opacity(0.08),
+                                lineWidth: 1
+                            )
+                        FaviconView(site: site, size: 28)
+                            .transaction { $0.animation = nil }
+                            .saturation(hovered ? 1.0 : 0.32)
+                            .opacity(hovered ? 0.96 : 0.62)
+                    }
+                    .frame(width: 64, height: 64)
+                    .scaleEffect(hovered && !reduceMotion ? 1.035 : 1.0)
+
+                    (
+                        Text(site.name)
+                            .fontWeight(.medium)
+                            .foregroundStyle(Color.white.opacity(hovered ? 0.95 : 0.86))
+                        + Text(" is suspended")
+                            .fontWeight(.regular)
+                            .foregroundStyle(Color.white.opacity(hovered ? 0.66 : 0.54))
+                    )
+                    .font(.system(size: 15))
+                    .tracking(-0.2)
+                }
+                .padding(.horizontal, 36)
+                .padding(.vertical, 28)
+                .contentShape(Rectangle())
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.regular)
-            .padding(.top, 2)
+            .buttonStyle(.plain)
+            .offset(y: -12)
+            .onHover { isOver in
+                let anim: Animation? = reduceMotion ? nil : .easeOut(duration: 0.22)
+                withAnimation(anim) { hovered = isOver }
+            }
+            .accessibilityLabel("\(site.name) is suspended")
+            .accessibilityHint("Click to wake \(site.name)")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture { model.wakeTab(for: site) }
+        .onChange(of: site.id) { _, _ in hovered = false }
     }
 }
 
