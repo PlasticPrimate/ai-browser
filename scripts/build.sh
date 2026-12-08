@@ -33,8 +33,9 @@ ditto "$FW" "$APP/Contents/Frameworks/Sparkle.framework"
 
 # Info.plist with version + Sparkle public key
 PUBKEY="$(cat Resources/sparkle_public_key.txt 2>/dev/null || true)"
+BUILD_NUM="${BUILD_NUMBER:-$VERSION}"
 sed -e "s|__SPARKLE_PUBLIC_KEY__|${PUBKEY}|" Resources/Info.plist > "$APP/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $VERSION" "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $BUILD_NUM" "$APP/Contents/Info.plist"
 
 # Resolve signing identity:
 #   1. Explicit CODESIGN_IDENTITY env var

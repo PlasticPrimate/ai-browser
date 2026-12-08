@@ -1,0 +1,110 @@
+name: Build & Release DMG (Sparkle)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag (e.g. v0.1.27)"
+        required: true
+        default: "v0.1.27"
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version & build number
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.version }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          VERSION="${TAG#v}"
+          # Monotonic build number (> legacy 0.1.x SemVer strings)
+          BUILD_NUM="$((100 + ${{ github.run_number }}))"
+          echo "$VERSION" > VERSION
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build_num=${BUILD_NUM}" >> "$GITHUB_OUTPUT"
+
+      - name: Build AI Browser.app (Release, Apple Silicon)
+        env:
+          BUILD_NUMBER: ${{ steps.meta.outputs.build_num }}
+        run: |
+          ./scripts/build.sh release
+
+      - name: Package AI-Browser.dmg and AI-Browser.app.zip
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          mkdir -p dist dmg-stage
+          cp -R "build/AI Browser.app" dmg-stage/
+          ln -s /Applications dmg-stage/Applications
+          hdiutil create \
+            -volname "AI Browser" \
+            -srcfolder dmg-stage \
+            -ov \
+            -format UDZO \
+            "dist/AI-Browser.dmg"
+          ditto -c -k --sequesterRsrc --keepParent \
+            "build/AI Browser.app" \
+            "dist/AI-Browser-${VERSION}.zip"
+
+      - name: Sign update & generate Sparkle appcast.xml
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          BUILD_NUM: ${{ steps.meta.outputs.build_num }}
+        run: |
+          ZIP="dist/AI-Browser-${VERSION}.zip"
+          SIG_ATTRS=$(printf "%s" "$SPARKLE_PRIVATE_KEY" | Vendor/Sparkle/bin/sign_update --ed-key-file - "$ZIP")
+          URL="https://github.com/PlasticPrimate/ai-browser/releases/download/${TAG}/AI-Browser-${VERSION}.zip"
+          PUB_DATE=$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")
+
+          cat > dist/appcast.xml <<EOF
+          <?xml version="1.0" encoding="utf-8"?>
+          <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+            <channel>
+              <title>AI Browser</title>
+              <link>https://github.com/PlasticPrimate/ai-browser</link>
+              <description>Most recent releases of AI Browser for macOS.</description>
+              <language>en</language>
+              <item>
+                <title>Version ${VERSION}</title>
+                <pubDate>${PUB_DATE}</pubDate>
+                <sparkle:version>${BUILD_NUM}</sparkle:version>
+                <sparkle:shortVersionString>${VERSION}</sparkle:shortVersionString>
+                <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+                <enclosure url="${URL}" type="application/octet-stream" ${SIG_ATTRS} />
+              </item>
+            </channel>
+          </rss>
+          EOF
+          cat dist/appcast.xml
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          ZIP="dist/AI-Browser-${VERSION}.zip"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "dist/AI-Browser.dmg" "$ZIP" dist/appcast.xml --clobber
+          else
+            gh release create "$TAG" "dist/AI-Browser.dmg" "$ZIP" dist/appcast.xml \
+              --title "AI Browser $TAG" \
+              --notes "Native macOS AI Browser build (Apple Silicon) with Sparkle 2 auto-updates." \
+              --latest
+          fi
