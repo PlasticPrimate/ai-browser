@@ -25,12 +25,14 @@ enum SheetRoute: Identifiable {
     case add
     case edit(AISite)
     case settings
+    case plan(AISite)
 
     var id: String {
         switch self {
         case .add: "add"
         case .edit(let s): "edit-\(s.id)"
         case .settings: "settings"
+        case .plan(let s): "plan-\(s.id)"
         }
     }
 }
@@ -44,6 +46,7 @@ final class BrowserModel: ObservableObject {
         static let treatment = "highlightTreatment"
         static let sleepMinutes = "tabSleepMinutes"
         static let migratedAIStudio = "migrated.aistudio.v1"
+        static let plans = "plans.v1"
     }
 
     @Published var sites: [AISite] { didSet { saveSites() } }
@@ -63,6 +66,12 @@ final class BrowserModel: ObservableObject {
         }
     }
     @Published var sheet: SheetRoute?
+    /// The Home page (subscriptions and usage) is showing in place of the selected AI.
+    @Published private(set) var showingHome = false
+    @Published var plans: [UUID: AIPlan] { didSet { savePlans() } }
+    /// Not @Published: it ticks every few seconds and must not redraw the window. Home reads it on its own timer.
+    private(set) var usage = UsageLog()
+    private var lastUsageTick = Date()
     @Published var toast: String?
     @Published private(set) var tabActivity: [UUID: AIActivityState] = [:]
     @Published private(set) var loadedSiteIDs: Set<UUID> = []
@@ -108,6 +117,12 @@ final class BrowserModel: ObservableObject {
             sites = AISite.defaults
             d.set(true, forKey: Key.migratedAIStudio)
         }
+        if let data = d.data(forKey: Key.plans),
+           let saved = try? JSONDecoder().decode([String: AIPlan].self, from: data) {
+            plans = Dictionary(uniqueKeysWithValues: saved.compactMap { k, v in UUID(uuidString: k).map { ($0, v) } })
+        } else {
+            plans = AIPlan.defaults
+        }
         sidebarCollapsed = d.bool(forKey: Key.collapsed)
         treatment = HighlightTreatment(rawValue: d.string(forKey: Key.treatment) ?? "") ?? .rim
         if d.object(forKey: Key.sleepMinutes) != nil,
@@ -134,6 +149,48 @@ final class BrowserModel: ObservableObject {
                 self?.sweepIdleTabs()
             }
         }
+        usageTask?.cancel()
+        usageTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(10))
+                guard !Task.isCancelled else { break }
+                self?.tickUsage()
+            }
+        }
+    }
+
+    // MARK: Usage and plans
+
+    private var usageTask: Task<Void, Never>?
+
+    /// Adds the time since the last tick to the visible AI, if the person is actually using it.
+    private func tickUsage() {
+        let now = Date()
+        let elapsed = min(now.timeIntervalSince(lastUsageTick), 20)   // a sleep or stall never counts as use
+        lastUsageTick = now
+        guard elapsed > 0,
+              NSApp.isActive,
+              let window, window.isVisible, !window.isMiniaturized,
+              !showingHome,
+              let site = selectedSite, activeTab != nil,
+              UsageLog.systemIdleSeconds < 300 else { return }
+        usage.add(elapsed, for: site.id, at: now)
+        usage.save()
+    }
+
+    func plan(for site: AISite) -> AIPlan? { plans[site.id] }
+
+    private func savePlans() {
+        let byString = Dictionary(uniqueKeysWithValues: plans.map { ($0.key.uuidString, $0.value) })
+        if let data = try? JSONEncoder().encode(byString) {
+            UserDefaults.standard.set(data, forKey: Key.plans)
+        }
+    }
+
+    func showHome() {
+        guard !showingHome else { return }
+        if let id = selectedID { lastActiveAt[id] = Date() }
+        showingHome = true
     }
 
     private func saveSites() {
@@ -259,7 +316,8 @@ final class BrowserModel: ObservableObject {
     }
 
     var activeTabIsWorking: Bool {
-        selectedSite.map { activity(for: $0) == .working } ?? false
+        guard !showingHome else { return false }
+        return selectedSite.map { activity(for: $0) == .working } ?? false
     }
 
     func setActivity(_ state: AIActivityState, for siteID: UUID) {
@@ -295,6 +353,7 @@ final class BrowserModel: ObservableObject {
 
     func select(_ site: AISite) {
         let now = Date()
+        if showingHome { showingHome = false }
         if site.id == selectedID {
             if suspendedSelectedID == site.id || tabs[site.id] == nil {
                 wakeTab(for: site)
@@ -376,6 +435,10 @@ final class BrowserModel: ObservableObject {
         lastURLs.removeValue(forKey: site.id)
         doneClearTasks.removeValue(forKey: site.id)?.cancel()
         tabActivity.removeValue(forKey: site.id)
+        plans.removeValue(forKey: site.id)
+        for (id, p) in plans where p.includedIn == site.id { plans[id]?.includedIn = nil }
+        usage.removeSite(site.id)
+        usage.save()
         withAnimation(Theme.spring) {
             sites.remove(at: i)
             if selectedID == site.id {

@@ -6,6 +6,8 @@ struct Sidebar: View {
 
     var body: some View {
         VStack(spacing: 10) {
+            HomeRailButton()
+
             ForEach(model.sites) { site in
                 RailIcon(site: site, index: model.sites.firstIndex(of: site) ?? 0)
             }
@@ -42,7 +44,7 @@ struct RailIcon: View {
     @EnvironmentObject private var model: BrowserModel
     @ViewState private var hovering = false
 
-    private var isSelected: Bool { site.id == model.selectedID }
+    private var isSelected: Bool { site.id == model.selectedID && !model.showingHome }
     private var isSuspendedSelected: Bool { model.isSuspendedSelected(site) }
     private var isActive: Bool { isSelected && !isSuspendedSelected }
     private var activity: AIActivityState { model.activity(for: site) }

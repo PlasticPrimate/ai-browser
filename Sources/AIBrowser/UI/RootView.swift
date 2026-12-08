@@ -5,7 +5,9 @@ struct RootView: View {
     @EnvironmentObject private var model: BrowserModel
     @ViewState private var peeking = false
 
-    private var accent: Accent { model.selectedSite?.accent ?? .solid("#A1A1AA") }
+    private var accent: Accent {
+        model.showingHome ? .solid("#A1A1AA") : (model.selectedSite?.accent ?? .solid("#A1A1AA"))
+    }
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -48,6 +50,9 @@ struct RootView: View {
                     .environmentObject(model)
             case .add, .edit:
                 SiteEditor(route: route)
+                    .environmentObject(model)
+            case .plan(let site):
+                PlanEditor(site: site)
                     .environmentObject(model)
             }
         }
@@ -126,13 +131,17 @@ struct Viewport: View {
                 .fill(Theme.card)
                 .shadow(color: .black.opacity(0.5), radius: 18, y: 6)
 
-            WebHost(tabID: model.activeTab?.instanceID, webView: model.activeTab?.webView)
+            // Home hides every web view but keeps them attached and streaming.
+            WebHost(tabID: model.showingHome ? nil : model.activeTab?.instanceID,
+                    webView: model.showingHome ? nil : model.activeTab?.webView)
 
-            if let tab = model.activeTab {
+            if let tab = model.activeTab, !model.showingHome {
                 LoadBar(tab: tab, accent: accent)
             }
 
-            if model.sites.isEmpty {
+            if model.showingHome {
+                HomeView()
+            } else if model.sites.isEmpty {
                 EmptyState()
             } else if let site = model.selectedSite, model.activeTab == nil {
                 SuspendedState(site: site)

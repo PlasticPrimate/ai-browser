@@ -34,6 +34,7 @@ The matching public key is in `Resources/sparkle_public_key.txt` and is embedded
 
 | Keys | Action |
 |---|---|
+| ⇧⌘0 | Home (subscriptions and usage) |
 | ⌘1 – ⌘9 | Switch AI |
 | ⌘R / ⇧⌘R | Reload / reload from origin |
 | ⌘[ / ⌘] | Back / forward |
@@ -49,6 +50,7 @@ Right-click a rail icon to edit its color, reload it, or remove it.
 
 - `Model/BrowserModel.swift`: sites (saved in UserDefaults), the selected tab, and one `WebTab` per site, created the first time you open it and never torn down.
 - `Web/WebTab.swift`: owns the `WKWebView`. It sets up persistent `WKWebsiteDataStore.default()`, a Safari user agent, `inactiveSchedulingPolicy = .none` so background tabs keep streaming, OAuth popups, file uploads, downloads to ~/Downloads, mic/camera access, and JS dialogs.
+- `Model/Subscriptions.swift` + `UI/HomeView.swift`: the Home page. Plans are typed in by hand (the AI sites don't expose billing). Usage counts seconds an AI is the visible tab while the app is in front and the Mac had input in the last 5 minutes, per calendar month, in UserDefaults.
 - `Web/WebHost.swift`: one rounded AppKit container that holds every web view and only toggles which one is visible.
 - `UI/`: the rail, the three highlight treatments, the viewport card, and the add/edit sheet.
 

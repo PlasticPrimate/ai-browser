@@ -4,6 +4,7 @@
 
 ## Design
 - Use the app's own design as the main reference: SettingsView's type, grouped containers, dividers, dots and keycaps.
+- Settings sizes are for a small sheet. Full-window pages (like Home) scale them up by about a third (24pt title, 17pt rows, 14pt secondary), or they look tiny.
 - Run new screens through Impeccable (impeccable.style) so they don't look AI-made. That means:
   - no Inter
   - no uppercase eyebrow labels, big-number hero blocks or status pills
@@ -12,6 +13,7 @@
 
 ## Build and release
 - To build: `./scripts/build.sh && open "build/AI Browser.app"`.
+- To check a look without screen access, render the view offscreen with `ImageRenderer` (compile all sources except App.swift plus a small main.swift). It can't draw ScrollView, TimelineView or the web views, so render the inner view (e.g. `HomeContent`).
 - To release: `./scripts/release.sh`. This publishes a public GitHub release and Sparkle update, so only release when the owner says so in chat.
 - Signing keys live in `~/.config/ai-browser/` and never go in the repo, which is public.
 

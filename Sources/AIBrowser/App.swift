@@ -85,6 +85,9 @@ struct BrowserCommands: Commands {
         }
 
         CommandMenu("AIs") {
+            Button("Show Home") { model.showHome() }
+                .keyboardShortcut("0", modifiers: [.command, .shift])
+            Divider()
             ForEach(Array(model.sites.prefix(9).enumerated()), id: \.element.id) { i, site in
                 Button(site.name) { model.select(site) }
                     .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")))
