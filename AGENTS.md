@@ -17,3 +17,4 @@
 
 ## Keeping docs clean
 - This file holds lasting rules only, under about 60 lines. Put open work in a `HANDOFF.md` and delete each entry when it's done.
+- A warn-only check runs on every commit and flags docs over budget. In a fresh clone, turn it on with `git config core.hooksPath .githooks`.
