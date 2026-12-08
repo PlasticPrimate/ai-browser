@@ -88,7 +88,7 @@ for item in \
   "$SP/Updater.app" \
   "$APP/Contents/Frameworks/Sparkle.framework" \
   "$APP"; do
-  [ -e "$item" ] && codesign --force --preserve-metadata=entitlements "${SIGN_ARGS[@]}" --sign "$SIGN_ID" "$item" >/dev/null
+  [ -e "$item" ] && codesign --force --preserve-metadata=entitlements ${SIGN_ARGS[@]+"${SIGN_ARGS[@]}"} --sign "$SIGN_ID" "$item" >/dev/null
 done
 
 echo "Built $VERSION ($SIGN_LABEL): $(pwd)/$APP"
