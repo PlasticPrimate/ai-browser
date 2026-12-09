@@ -1,6 +1,6 @@
 # AI Browser: rules for agents
 
-**First read the owner's global rules in `~/.claude/CLAUDE.md`** (the owner, this machine, keeping docs clean). This file adds what's specific to AI Browser. How it works is in [README.md](README.md).
+**First read the owner's global rules in `~/Vibecoding Rules/AGENTS.md`** (the owner, this machine, keeping docs clean). This file adds what's specific to AI Browser. How it works is in [README.md](README.md).
 
 ## Design
 - Use the app's own design as the main reference: SettingsView's type, grouped containers, dividers, dots and keycaps.
