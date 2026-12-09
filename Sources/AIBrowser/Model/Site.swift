@@ -86,6 +86,9 @@ extension AISite {
         AISite(id: UUID(uuidString: "A1B20000-0000-0000-0000-000000000004")!,
                name: "Grok", url: URL(string: "https://grok.com")!,
                accent: .solid("#A1A1AA"), isBuiltIn: true),
+        AISite(id: UUID(uuidString: "A1B20000-0000-0000-0000-000000000006")!,
+               name: "Adobe Firefly", url: URL(string: "https://firefly.adobe.com")!,
+               accent: .solid("#F0443A"), isBuiltIn: true),
     ]
 
     /// Accepts "perplexity.ai", "https://x.y/z" etc.

@@ -46,6 +46,7 @@ final class BrowserModel: ObservableObject {
         static let treatment = "highlightTreatment"
         static let sleepMinutes = "tabSleepMinutes"
         static let migratedAIStudio = "migrated.aistudio.v1"
+        static let migratedFirefly = "migrated.firefly.v1"
         static let plans = "plans.v1"
     }
 
@@ -112,10 +113,20 @@ final class BrowserModel: ObservableObject {
                 }
                 d.set(true, forKey: Key.migratedAIStudio)
             }
+            // Firefly joined the built-ins in 0.1.29: add it once, at the end, unless already there.
+            if !d.bool(forKey: Key.migratedFirefly) {
+                if let firefly = AISite.defaults.first(where: { $0.id == UUID(uuidString: "A1B20000-0000-0000-0000-000000000006")! }),
+                   !saved.contains(where: { $0.id == firefly.id || $0.host.lowercased() == "firefly.adobe.com" }) {
+                    saved.append(firefly)
+                    migrated = true
+                }
+                d.set(true, forKey: Key.migratedFirefly)
+            }
             sites = saved
         } else {
             sites = AISite.defaults
             d.set(true, forKey: Key.migratedAIStudio)
+            d.set(true, forKey: Key.migratedFirefly)
         }
         if let data = d.data(forKey: Key.plans),
            let saved = try? JSONDecoder().decode([String: AIPlan].self, from: data) {

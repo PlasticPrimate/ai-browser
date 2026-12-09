@@ -410,6 +410,7 @@ enum AuthHosts {
         "auth0.openai.com", "accounts.anthropic.com", "auth.anthropic.com",
         "github.com", "x.com", "twitter.com", "accounts.x.ai", "login.x.ai",
         "discord.com", "auth.grok.com",
+        "auth.services.adobe.com", "adobelogin.com",
     ]
 
     static func matches(_ url: URL?) -> Bool {
