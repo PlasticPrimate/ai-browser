@@ -31,7 +31,7 @@ let cardPath = NSBezierPath(roundedRect: card, xRadius: 58, yRadius: 58)
 NSGradient(colors: [hex("#1E1E22"), hex("#151518")])!.draw(in: cardPath, angle: -90)
 hex("#E57A44", 0.35).setStroke(); cardPath.lineWidth = 4; cardPath.stroke()
 
-// Rail dots: ChatGPT, Claude (active, rimmed), Antigravity, Grok
+// Rail dots: ChatGPT, Claude (active, rimmed), Gemini, Grok
 let cx: CGFloat = 230
 let ys: [CGFloat] = [720, 590, 460, 330]
 let colors = [hex("#F3F2EC"), hex("#E57A44"), hex("#B07CFF"), hex("#A1A1AA")]

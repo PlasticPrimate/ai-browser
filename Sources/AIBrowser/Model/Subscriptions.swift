@@ -29,14 +29,14 @@ struct AIPlan: Codable, Equatable {
     static let defaults: [UUID: AIPlan] = {
         let chatGPT = UUID(uuidString: "A1B20000-0000-0000-0000-000000000001")!
         let claude = UUID(uuidString: "A1B20000-0000-0000-0000-000000000002")!
-        let antigravity = UUID(uuidString: "A1B20000-0000-0000-0000-000000000003")!
+        let gemini = UUID(uuidString: "A1B20000-0000-0000-0000-000000000003")!
         let grok = UUID(uuidString: "A1B20000-0000-0000-0000-000000000004")!
         let aiStudio = UUID(uuidString: "A1B20000-0000-0000-0000-000000000005")!
         return [
             chatGPT: AIPlan(name: "Plus", monthlyPrice: 20),
             claude: AIPlan(name: "Pro", monthlyPrice: 20),
-            antigravity: AIPlan(name: "Google AI Pro", monthlyPrice: 19.99),
-            aiStudio: AIPlan(includedIn: antigravity),
+            gemini: AIPlan(name: "Google AI Pro", monthlyPrice: 19.99),
+            aiStudio: AIPlan(includedIn: gemini),
             grok: AIPlan(name: "SuperGrok", monthlyPrice: 0, cancelled: true),
         ]
     }()

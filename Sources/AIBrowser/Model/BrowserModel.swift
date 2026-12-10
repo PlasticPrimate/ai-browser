@@ -47,6 +47,7 @@ final class BrowserModel: ObservableObject {
         static let sleepMinutes = "tabSleepMinutes"
         static let migratedAIStudio = "migrated.aistudio.v1"
         static let migratedFirefly = "migrated.firefly.v1"
+        static let migratedGemini = "migrated.gemini.v1"
         static let plans = "plans.v1"
     }
 
@@ -94,17 +95,19 @@ final class BrowserModel: ObservableObject {
         var migrated = false
         if let data = d.data(forKey: Key.sites),
            var saved = try? JSONDecoder().decode([AISite].self, from: data), !saved.isEmpty {
-            let antigravityID = UUID(uuidString: "A1B20000-0000-0000-0000-000000000003")!
-            let oldURL = URL(string: "https://antigravity.google")!
-            let newURL = URL(string: "https://antigravity.google.com/remote")!
-            for i in saved.indices where saved[i].id == antigravityID && saved[i].url == oldURL {
-                saved[i].url = newURL
-                migrated = true
+            let geminiID = UUID(uuidString: "A1B20000-0000-0000-0000-000000000003")!
+            if !d.bool(forKey: Key.migratedGemini) {
+                for i in saved.indices where saved[i].id == geminiID {
+                    saved[i].name = "Gemini"
+                    saved[i].url = URL(string: "https://gemini.google.com")!
+                    migrated = true
+                }
+                d.set(true, forKey: Key.migratedGemini)
             }
             if !d.bool(forKey: Key.migratedAIStudio) {
                 if let aiStudio = AISite.defaults.first(where: { $0.id == UUID(uuidString: "A1B20000-0000-0000-0000-000000000005")! }),
                    !saved.contains(where: { $0.id == aiStudio.id || $0.host.lowercased() == "aistudio.google.com" }) {
-                    if let idx = saved.firstIndex(where: { $0.id == antigravityID }) {
+                    if let idx = saved.firstIndex(where: { $0.id == geminiID }) {
                         saved.insert(aiStudio, at: idx + 1)
                     } else {
                         saved.append(aiStudio)
@@ -127,6 +130,7 @@ final class BrowserModel: ObservableObject {
             sites = AISite.defaults
             d.set(true, forKey: Key.migratedAIStudio)
             d.set(true, forKey: Key.migratedFirefly)
+            d.set(true, forKey: Key.migratedGemini)
         }
         if let data = d.data(forKey: Key.plans),
            let saved = try? JSONDecoder().decode([String: AIPlan].self, from: data) {
