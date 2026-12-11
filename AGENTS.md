@@ -12,7 +12,7 @@
   - plain lists, sentence-case headings, and a headline that states the actual state
 
 ## Testing
-- Follows the global rule in `~/Vibecoding Rules/AGENTS.md`: run fast offline checks on synthetic data before releasing, add one small regression test whenever fixing a real bug, and use one-shot local proof (including `ImageRenderer` PNG checks for UI controls) for timing/performance/look fixes—never repeated benchmark loops.
+- Follows `~/Vibecoding Rules/AGENTS.md`: run fast deterministic offline checks on synthetic data before releasing, reproduce and lock in real bug fixes with a small permanent regression test, cap retries at 2–3 attempts (no doom loops or repeated benchmark runs), and use offscreen `ImageRenderer` PNG checks for UI control matching.
 - The owner tests visual feel and real browsing by hand via Sparkle releases.
 
 ## Build and release
