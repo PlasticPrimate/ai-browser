@@ -11,6 +11,10 @@
   - no identical card grids, nested cards, glows, gradient text or greeting headers
   - plain lists, sentence-case headings, and a headline that states the actual state
 
+## Testing
+- Follows the global rule in `~/Vibecoding Rules/AGENTS.md`: run fast offline checks on synthetic data before releasing, add one small regression test whenever fixing a real bug, and use one-shot local proof (including `ImageRenderer` PNG checks for UI controls) for timing/performance/look fixes—never repeated benchmark loops.
+- The owner tests visual feel and real browsing by hand via Sparkle releases.
+
 ## Build and release
 - To build: `./scripts/build.sh && open "build/AI Browser.app"`.
 - To check a look without screen access, render the view offscreen with `ImageRenderer` (compile all sources except App.swift plus a small main.swift). It can't draw ScrollView, TimelineView or the web views, so render the inner view (e.g. `HomeContent`).
